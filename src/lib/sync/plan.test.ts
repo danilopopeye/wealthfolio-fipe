@@ -7,6 +7,7 @@ import {
   EMPTY_VEHICLE_STATE,
   SOFT_RETRY_MS,
   evaluateGuard,
+  isVehicleAsset,
   planHistory,
   planVehicle,
   reduceState,
@@ -278,5 +279,17 @@ describe('reduceState', () => {
     };
     const next = reduceState(before, [], { ok: false, error: error('HOST_API_ERROR'), rateLimitUntil: null }, now);
     expect(next.vehicles).toEqual(before.vehicles);
+  });
+});
+
+describe('isVehicleAsset', () => {
+  it('accepts a vehicle in BRL, whatever the case of kind and currency', () => {
+    expect(isVehicleAsset(asset())).toBe(true);
+    expect(isVehicleAsset(asset({ kind: 'Vehicle', currency: 'brl' }))).toBe(true);
+  });
+
+  it('refuses anything else', () => {
+    expect(isVehicleAsset(asset({ kind: 'property' }))).toBe(false);
+    expect(isVehicleAsset(asset({ currency: 'USD' }))).toBe(false);
   });
 });

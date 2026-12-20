@@ -121,6 +121,10 @@ export function evaluateGuard(state: SyncState, trigger: SyncTrigger, now: numbe
   return 'run';
 }
 
+/** Whether an alternative asset is one the addon values: a vehicle in BRL, whatever the case the host writes them in. */
+export const isVehicleAsset = (asset: Pick<AlternativeAssetHolding, 'kind' | 'currency'>): boolean =>
+  asset.kind.toLowerCase() === 'vehicle' && asset.currency.toUpperCase() === 'BRL';
+
 export type VehiclePlan =
   | { action: 'skip'; reason: 'blocking_error' | 'month_already_skipped' }
   | { action: 'block'; code: 'ASSET_MISSING' | 'ASSET_NOT_VEHICLE' | 'ASSET_NOT_BRL' }
