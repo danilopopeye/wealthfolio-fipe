@@ -4,7 +4,7 @@ Records the monthly FIPE table valuation of personal vehicles in the native Weal
 
 ## Status
 
-Proof of concept of phase 0 of the implementation plan (see `docs/fipe-implementation-plan.md`). The addon does not sync prices yet: its page only exercises the addon lifecycle (pinned activation, route registered at run time, background work after `enable()`).
+Phase 0 (the addon lifecycle proof of concept) and phase 1 (the pure valuation rules, with tests) of the implementation plan (see `docs/fipe-implementation-plan.md`) are done. The addon does not sync prices yet: its page only exercises the addon lifecycle, and the rules in `src/lib/fipe` and `src/lib/sync` are not wired to it.
 
 ## Requirements
 
@@ -14,6 +14,7 @@ Proof of concept of phase 0 of the implementation plan (see `docs/fipe-implement
 
 ```bash
 bun install
+bun test
 bun run type-check
 bun run bundle   # clean, build and write dist/wealthfolio-fipe-vehicles-addon-<version>.zip
 ```

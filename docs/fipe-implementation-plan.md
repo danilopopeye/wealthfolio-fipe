@@ -389,6 +389,8 @@ Resultado (2026-12-20, instância descartável 3.14.0, builds 0.1.0 a 0.1.2): os
 
 Convenções: estrutura e integração vêm do template oficial 3.14.0; os padrões internos (porta injetável como único seam de teste, falsos com teste próprio, ciclo de tradução) vêm do `wealthfolio-brazil-addon`. **[decisão]**
 
+Resultado da fase 1 (2026-12-20): as etapas 1.1 a 1.7 estão concluídas, com TDD e `bun test`: 63 testes em `src/lib/fipe/rules.test.ts` e `src/lib/sync/plan.test.ts`, sobre as amostras de `docs/samples`. Além das funções previstas, `rules.ts` ganhou `modelYearOf` e `referenceDateOf`, e o `VehicleValuation` ganhou `referenceKey`, para que as `notes` não reprocessem o rótulo do mês; `sync/plan.ts` ganhou `evaluateGuard` (a guarda móvel como função pura) e `planHistory` (os passos 7.3 a 7.5 da seção 4.2); e `reduceState` trata o HTTP 429 como verificação não concluída, sem espera suave, porque só o `rateLimitUntil` o cobre. Guardas que nascem verdes foram confirmadas por mutação. **[testado]**
+
 ### Bloco de integração — Fase 5: ambiente Wealthfolio descartável
 
 A investigação leu o código do host, mas não comprovou estas operações contra uma instância real. Ficam como etapa explícita, em ambiente descartável e com autorização para cada comando:
@@ -517,6 +519,6 @@ Alternativas adiadas, com o levantamento preservado na investigação:
 ## 9. Questões abertas
 
 1. **Container descartável:** `wf-fipe-poc` segue rodando em `127.0.0.1:8098`, com o addon 0.1.2 instalado, para servir às fases 5 e 6. Mantê-lo ou removê-lo é decisão do usuário, e o comando de remoção depende de autorização.
-2. **Início da fase 1:** com as três condições de liberação fechadas, a implementação das fases 1 a 4 pode começar; o código da prova de conceito (`src/pages/PocPage.tsx` e `src/lib/backgroundTask.ts`) é substituído nesse caminho.
+2. **Fase 1 concluída (2026-12-20):** as regras puras estão implementadas e testadas (63 testes). O código da prova de conceito (`src/pages/PocPage.tsx` e `src/lib/backgroundTask.ts`) continua no lugar e é substituído na fase 4. A próxima etapa é a fase 2: os adaptadores `src/lib/fipe/api.ts` e `src/lib/wf/port.ts`.
 
 As demais questões da revisão anterior estão fechadas na seção 7: identidade do addon, convenções, guarda móvel de 24 horas, espera de 30 minutos, 429 também para o botão manual e referência explícita.
