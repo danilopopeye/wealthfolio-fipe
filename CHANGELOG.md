@@ -8,7 +8,9 @@ All notable changes to this addon are documented in this file. The format is bas
 
 - Pure valuation rules in `src/lib/fipe/rules.ts`: FIPE month labels and references, strict BRL amounts, FIPE codes, model year options, price response validation, quote dates, provenance notes and quote classification.
 - Sync decisions in `src/lib/sync/plan.ts`: the moving 24 hour guard, the per-vehicle plan before and after reading the quote history, and the state reduction of a run.
-- `bun test` as the test runner, with 63 tests over the captured FipeAPI samples.
+- The FipeAPI adapter in `src/lib/fipe/api.ts` over an injected transport, and the host port in `src/lib/wf/port.ts` over `ctx.api`, both failing with typed errors.
+- `FakeRequest` and `FakeHostApi` in `src/lib/testing/`, the scripted stand-ins the adapter tests go through.
+- `bun test` as the test runner, with 89 tests over the captured FipeAPI samples.
 
 ## [0.1.2]
 

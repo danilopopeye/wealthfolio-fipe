@@ -4,7 +4,7 @@ Records the monthly FIPE table valuation of personal vehicles in the native Weal
 
 ## Status
 
-Phase 0 (the addon lifecycle proof of concept) and phase 1 (the pure valuation rules, with tests) of the implementation plan (see `docs/fipe-implementation-plan.md`) are done. The addon does not sync prices yet: its page only exercises the addon lifecycle, and the rules in `src/lib/fipe` and `src/lib/sync` are not wired to it.
+Phase 0 (the addon lifecycle proof of concept), phase 1 (the pure valuation rules) and phase 2 (the FipeAPI adapter and the host port) of the implementation plan (see `docs/fipe-implementation-plan.md`) are done, each with tests. The addon does not sync prices yet: its page only exercises the addon lifecycle, and nothing wires the rules and adapters to it.
 
 ## Requirements
 
