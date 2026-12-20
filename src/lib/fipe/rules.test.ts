@@ -1,11 +1,14 @@
+import type { Quote } from '@wealthfolio/addon-sdk';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'bun:test';
 import {
   buildNotes,
   buildQuote,
+  classifyQuoteOnDay,
   computeQuoteDates,
   fuelLabelOf,
+  hasImportedReference,
   modelYearOf,
   normalizeFipeCode,
   parseAddonNotes,
@@ -427,5 +430,71 @@ describe('buildQuote', () => {
     expect(buildQuote({ assetId: 'asset-1', valuation: VALUATION, quoteDate: '2026-12-15' }).id).toBe(
       'asset-1_2026-12-15_MANUAL',
     );
+  });
+});
+
+/** A quote in the shape the host returns from quotes.getHistory. */
+const hostQuote = (overrides: Partial<Quote> & Pick<Quote, 'timestamp'>): Quote => ({
+  id: `q-${overrides.timestamp}`,
+  createdAt: '2026-12-19T22:07:00Z',
+  dataSource: 'MANUAL',
+  assetId: 'asset-1',
+  open: 1,
+  high: 1,
+  low: 1,
+  close: 1,
+  adjclose: 1,
+  volume: 0,
+  currency: 'BRL',
+  notes: null,
+  ...overrides,
+});
+
+/** A quote of this addon, with the provenance it writes. */
+const ours = (timestamp: string, ref = '2026-12'): Quote =>
+  hostQuote({
+    timestamp,
+    id: `asset-1_${timestamp.slice(0, 10)}_MANUAL`,
+    notes: `wealthfolio-fipe ref=${ref} fipe=004278-1 year=2006-1 · consultado em 2026-12-19T22:07:00Z`,
+  });
+
+/** A valuation entered by the user or created by the host when the asset was added. */
+const foreign = (timestamp: string, notes: string | null = null): Quote => hostQuote({ timestamp, notes });
+
+describe('classifyQuoteOnDay', () => {
+  const decemberFirst = '2026-12-01';
+
+  it('is none when no quote is dated that day', () => {
+    expect(classifyQuoteOnDay([], decemberFirst)).toBe('none');
+    expect(
+      classifyQuoteOnDay([ours('2026-11-01T12:00:00.000Z', '2026-11'), foreign('2026-12-02T12:00:00.000Z')], decemberFirst),
+    ).toBe('none');
+  });
+
+  it('is ours for a quote carrying the addon marker', () => {
+    expect(classifyQuoteOnDay([ours('2026-12-01T12:00:00.000Z')], decemberFirst)).toBe('ours');
+  });
+
+  it('is foreign for a quote without the marker, even next to ours', () => {
+    expect(classifyQuoteOnDay([foreign('2026-12-01T12:00:00.000Z')], decemberFirst)).toBe('foreign');
+    expect(classifyQuoteOnDay([foreign('2026-12-01T12:00:00.000Z'), ours('2026-12-01T12:00:00.000Z')], decemberFirst)).toBe(
+      'foreign',
+    );
+  });
+
+  it('compares the UTC calendar day of the timestamp', () => {
+    expect(classifyQuoteOnDay([foreign('2026-12-01T23:59:59.000Z')], decemberFirst)).toBe('foreign');
+    expect(classifyQuoteOnDay([foreign('2026-12-02T00:00:00.000Z')], decemberFirst)).toBe('none');
+  });
+});
+
+describe('hasImportedReference', () => {
+  it('tells whether a quote of the addon for that reference month exists', () => {
+    expect(hasImportedReference([], '2026-12')).toBe(false);
+    expect(hasImportedReference([foreign('2026-12-01T12:00:00.000Z')], '2026-12')).toBe(false);
+    expect(hasImportedReference([ours('2026-11-01T12:00:00.000Z', '2026-11')], '2026-12')).toBe(false);
+    expect(
+      hasImportedReference([ours('2026-11-01T12:00:00.000Z', '2026-11'), ours('2026-12-01T12:00:00.000Z')], '2026-12'),
+    ).toBe(true);
   });
 });

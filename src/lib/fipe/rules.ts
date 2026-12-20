@@ -335,3 +335,24 @@ export function buildQuote(input: { assetId: string; valuation: VehicleValuation
     notes: buildNotes(valuation),
   };
 }
+
+/** Who owns the quote dated on a given day: nobody, this addon, or someone else. */
+export type QuoteOwnership = 'none' | 'ours' | 'foreign';
+
+const quoteDay = (quote: Quote): string => quote.timestamp.slice(0, 10);
+
+/**
+ * The owner of the quote dated on `quoteDate`, by the UTC calendar day of its
+ * timestamp. A foreign quote wins over ours: a valuation the user or the host
+ * created is never overwritten.
+ */
+export function classifyQuoteOnDay(history: Quote[], quoteDate: string): QuoteOwnership {
+  const onDay = history.filter((quote) => quoteDay(quote) === quoteDate);
+  if (onDay.some((quote) => parseAddonNotes(quote.notes) === null)) return 'foreign';
+  return onDay.length > 0 ? 'ours' : 'none';
+}
+
+/** Whether a quote of this addon for that reference month is already in the history. */
+export function hasImportedReference(history: Quote[], referenceKey: string): boolean {
+  return history.some((quote) => parseAddonNotes(quote.notes)?.ref === referenceKey);
+}
