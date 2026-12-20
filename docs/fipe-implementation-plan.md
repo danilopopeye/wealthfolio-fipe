@@ -122,7 +122,7 @@ interface Reference {
 }
 ```
 
-`parsePtMonth(text)` aceita `dezembro/2026` (formato de `/references`) e `dezembro de 2026` (formato de `referenceMonth` e do histórico), remove acentos e espaços (inclusive NBSP) e não usa `Date.parse` nem o locale do WebView. **[testado: 335 strings reais, zero falhas]**
+`parsePtMonth(text)` aceita `dezembro/2026` (formato de `/references`) e `dezembro de 2026` (formato de `referenceMonth` e do histórico), remove acentos e espaços (inclusive NBSP) e não usa `Date.parse` nem o locale do WebView. **[testado: 338 strings reais, zero falhas]**
 
 `selectLatestReference(entries)` interpreta o mês de cada entrada e devolve a de maior (ano, mês). Não usa o maior código: no trecho real dos códigos 100 a 116 o maior código é junho/2005 e o mês mais recente é dezembro/2005. **[testado]** Se a lista vier vazia, sem nenhum mês parseável ou com o mês mais recente repetido em dois códigos, devolve erro `REFERENCES_UNREADABLE`, sem gravação. **[decisão: falhar fechado]**
 
