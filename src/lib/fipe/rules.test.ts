@@ -2,9 +2,13 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'bun:test';
 import {
+  buildNotes,
+  buildQuote,
+  computeQuoteDates,
   fuelLabelOf,
   modelYearOf,
   normalizeFipeCode,
+  parseAddonNotes,
   parseBrl,
   parsePtMonth,
   resolveYearOptions,
@@ -12,6 +16,7 @@ import {
   type Reference,
   type ReferenceEntry,
   validatePriceResponse,
+  type VehicleValuation,
   type YearOption,
 } from './rules';
 
@@ -62,6 +67,22 @@ function readSamplePrices(): string[] {
   }
   return prices;
 }
+
+
+/** A valuation in the shape validatePriceResponse produces for the December 2026 Corsa sample. */
+const VALUATION: VehicleValuation = {
+  fipeCode: '004278-1',
+  yearId: '2006-1',
+  modelYear: 2006,
+  fuel: 'Gasolina',
+  price: 17199,
+  currency: 'BRL',
+  referenceCode: '340',
+  referenceMonth: 'dezembro de 2026',
+  referenceKey: '2026-12',
+  referenceDate: '2026-12-01',
+  fetchedAt: '2026-12-19T22:07:00Z',
+};
 
 /** Every entry of the captured GET /references response. */
 const REFERENCES = readSample('references.json') as ReferenceEntry[];
@@ -322,5 +343,89 @@ describe('validatePriceResponse', () => {
     for (const body of bad) {
       expect(corsaAt(body)).toEqual({ ok: false, code: 'BAD_RESPONSE', message: expect.any(String) });
     }
+  });
+});
+
+describe('computeQuoteDates', () => {
+  const december: Reference = { code: '340', year: 2026, month: 12, key: '2026-12' };
+
+  it('dates the quote on the first day of the reference month', () => {
+    expect(computeQuoteDates(december, '2020-03-10')).toEqual({
+      ok: true,
+      value: { referenceDate: '2026-12-01', quoteDate: '2026-12-01' },
+    });
+  });
+
+  it('never dates a quote before the purchase', () => {
+    expect(computeQuoteDates(december, '2026-12-15')).toEqual({
+      ok: true,
+      value: { referenceDate: '2026-12-01', quoteDate: '2026-12-15' },
+    });
+    expect(computeQuoteDates(december, '2026-12-01')).toEqual({
+      ok: true,
+      value: { referenceDate: '2026-12-01', quoteDate: '2026-12-01' },
+    });
+    expect(computeQuoteDates(december, '2027-01-05T00:00:00.000Z')).toEqual({
+      ok: true,
+      value: { referenceDate: '2026-12-01', quoteDate: '2027-01-05' },
+    });
+  });
+
+  it('refuses to compute without a usable purchase date', () => {
+    for (const purchaseDate of [null, undefined, '', 'n/a', '2026-12']) {
+      expect(computeQuoteDates(december, purchaseDate)).toEqual({
+        ok: false,
+        code: 'MISSING_PURCHASE_DATE',
+        message: expect.any(String),
+      });
+    }
+  });
+});
+
+describe('buildNotes and parseAddonNotes', () => {
+  it('round-trip the provenance of a valuation', () => {
+    const notes = buildNotes(VALUATION);
+    expect(notes).toBe(
+      'wealthfolio-fipe ref=2026-12 fipe=004278-1 year=2006-1 · dezembro de 2026 · consultado em 2026-12-19T22:07:00Z',
+    );
+    expect(parseAddonNotes(notes)).toEqual({ ref: '2026-12', fipe: '004278-1', yearId: '2006-1' });
+  });
+
+  it('never claim a quote that is not ours', () => {
+    const foreign = [
+      null,
+      undefined,
+      '',
+      'Manual valuation',
+      'wealthfolio-fipe-ref=2026-12',
+      'x wealthfolio-fipe ref=2026-12 fipe=004278-1 year=2006-1',
+    ];
+    expect(foreign.map((notes) => parseAddonNotes(notes))).toEqual(foreign.map(() => null));
+  });
+});
+
+describe('buildQuote', () => {
+  it('builds the manual quote of a valuation, dated at noon UTC', () => {
+    expect(buildQuote({ assetId: 'asset-1', valuation: VALUATION, quoteDate: '2026-12-01' })).toEqual({
+      id: 'asset-1_2026-12-01_MANUAL',
+      createdAt: '2026-12-19T22:07:00Z',
+      dataSource: 'MANUAL',
+      timestamp: '2026-12-01T12:00:00.000Z',
+      assetId: 'asset-1',
+      open: 17199,
+      high: 17199,
+      low: 17199,
+      close: 17199,
+      adjclose: 17199,
+      volume: 0,
+      currency: 'BRL',
+      notes: 'wealthfolio-fipe ref=2026-12 fipe=004278-1 year=2006-1 · dezembro de 2026 · consultado em 2026-12-19T22:07:00Z',
+    });
+  });
+
+  it('gives the quote a deterministic id derived from the asset and the day', () => {
+    expect(buildQuote({ assetId: 'asset-1', valuation: VALUATION, quoteDate: '2026-12-15' }).id).toBe(
+      'asset-1_2026-12-15_MANUAL',
+    );
   });
 });

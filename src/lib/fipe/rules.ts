@@ -1,3 +1,5 @@
+import type { Quote } from '@wealthfolio/addon-sdk';
+
 export interface YearMonth {
   year: number;
   month: number; // 1 to 12
@@ -59,7 +61,12 @@ export interface Reference extends YearMonth {
 const referenceKey = ({ year, month }: YearMonth): string => `${year}-${String(month).padStart(2, '0')}`;
 
 /** Codes a pure rule can fail with. The sync state reuses them verbatim. */
-export type RuleFailureCode = 'REFERENCES_UNREADABLE' | 'IDENTITY_MISMATCH' | 'REFERENCE_MISMATCH' | 'BAD_RESPONSE';
+export type RuleFailureCode =
+  | 'REFERENCES_UNREADABLE'
+  | 'IDENTITY_MISMATCH'
+  | 'REFERENCE_MISMATCH'
+  | 'BAD_RESPONSE'
+  | 'MISSING_PURCHASE_DATE';
 
 export type RuleResult<T> =
   | { ok: true; value: T }
@@ -256,5 +263,75 @@ export function validatePriceResponse(body: unknown, context: PriceContext): Rul
       referenceDate: referenceDateOf(reference),
       fetchedAt,
     },
+  };
+}
+
+export interface QuoteDates {
+  referenceDate: string; // first day of the FIPE reference month
+  quoteDate: string; // the day the quote is dated: never before the purchase
+}
+
+/**
+ * The dates of one monthly quote. The reference date never moves; the quote
+ * date is pushed to the purchase date when the vehicle was bought inside (or
+ * after) the reference month, so the net worth never counts the vehicle before
+ * it existed. Without a usable purchase date nothing is computed.
+ */
+export function computeQuoteDates(
+  reference: Reference,
+  purchaseDate: string | null | undefined,
+): RuleResult<QuoteDates> {
+  const referenceDate = referenceDateOf(reference);
+  const purchaseDay = purchaseDate?.slice(0, 10) ?? '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(purchaseDay)) {
+    return ruleFailure('MISSING_PURCHASE_DATE', `the asset has no usable purchase date (got ${JSON.stringify(purchaseDate ?? null)})`);
+  }
+  return { ok: true, value: { referenceDate, quoteDate: purchaseDay > referenceDate ? purchaseDay : referenceDate } };
+}
+
+/** Deterministic quote id: for MANUAL quotes the host regenerates the id and deletes whichever quote carries the one sent. */
+export const quoteIdOf = (assetId: string, quoteDate: string): string => `${assetId}_${quoteDate}_MANUAL`;
+
+/** The provenance of a valuation, written at the start of the quote notes. */
+export function buildNotes(valuation: VehicleValuation): string {
+  return `${ADDON_NOTES_MARKER} ref=${valuation.referenceKey} fipe=${valuation.fipeCode} year=${valuation.yearId} · ${valuation.referenceMonth} · consultado em ${valuation.fetchedAt}`;
+}
+
+const ADDON_NOTES_MARKER = 'wealthfolio-fipe';
+const ADDON_NOTES = /^wealthfolio-fipe ref=(\d{4}-\d{2}) fipe=(\d{6}-\d) year=(\d+-\d+)(?:\s|$)/;
+
+/** What the addon records about a quote in its notes. */
+export interface AddonNotes {
+  ref: string; // "2026-12"
+  fipe: string; // "004278-1"
+  yearId: string; // "2006-1"
+}
+
+/** The provenance of a quote written by this addon, or null for any other quote. */
+export function parseAddonNotes(notes: string | null | undefined): AddonNotes | null {
+  if (!notes) return null;
+  const match = ADDON_NOTES.exec(notes);
+  if (!match) return null;
+  return { ref: match[1], fipe: match[2], yearId: match[3] };
+}
+
+/** The quote the addon writes for one valuation: one MANUAL quote per reference month. */
+export function buildQuote(input: { assetId: string; valuation: VehicleValuation; quoteDate: string }): Quote {
+  const { assetId, valuation, quoteDate } = input;
+  const price = valuation.price;
+  return {
+    id: quoteIdOf(assetId, quoteDate),
+    createdAt: valuation.fetchedAt,
+    dataSource: 'MANUAL',
+    timestamp: `${quoteDate}T12:00:00.000Z`, // noon UTC: the host convention for alternative assets
+    assetId,
+    open: price,
+    high: price,
+    low: price,
+    close: price,
+    adjclose: price,
+    volume: 0,
+    currency: 'BRL',
+    notes: buildNotes(valuation),
   };
 }
