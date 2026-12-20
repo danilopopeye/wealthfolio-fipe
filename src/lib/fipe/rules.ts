@@ -1,4 +1,5 @@
 import type { Quote } from '@wealthfolio/addon-sdk';
+import { isRecord, isString } from '../guards';
 
 export interface YearMonth {
   year: number;
@@ -29,10 +30,6 @@ function normalizeLabel(text: string): string {
     .replace(/\s+/g, ' ')
     .trim();
 }
-
-const isString = (value: unknown): value is string => typeof value === 'string';
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null;
 
 /**
  * Parses a Brazilian Portuguese month label such as "dezembro/2026" (the

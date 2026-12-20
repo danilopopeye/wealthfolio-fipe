@@ -1,4 +1,5 @@
 import type { NetworkRequest, NetworkResponse } from '@wealthfolio/addon-sdk';
+import { describeValue } from '../guards';
 import type { ReferenceEntry, YearOption } from './rules';
 
 export const FIPE_HOST = 'fipe.parallelum.com.br';
@@ -62,13 +63,6 @@ const NOT_FOUND_CODE: Record<Endpoint, FipeApiErrorCode> = {
 const HOST_NOT_APPROVED = 'ADDON_HOST_NOT_APPROVED';
 const RATE_LIMIT_RESET_HEADER = 'x-ratelimit-reset';
 const EXCERPT_LENGTH = 200;
-
-const describeValue = (value: unknown): string =>
-  value instanceof Error
-    ? value.message
-    : typeof value === 'string'
-      ? value
-      : (JSON.stringify(value) ?? String(value));
 
 /** The error text the API sent, else an excerpt of the body. */
 const describeBody = (body: string): string => {
