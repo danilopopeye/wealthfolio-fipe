@@ -97,3 +97,21 @@ const isLater = (a: YearMonth, b: YearMonth): boolean =>
   a.year > b.year || (a.year === b.year && a.month > b.month);
 
 const isSameMonth = (a: YearMonth, b: YearMonth): boolean => a.year === b.year && a.month === b.month;
+
+/**
+ * Parses a Brazilian currency amount such as "R$ 17.199,00" into a number of
+ * reais, or returns null. Strict on purpose: "R$" is optional, thousands are
+ * grouped with dots and the cents are mandatory, so "17.199.00", "17,199.00"
+ * and negative amounts are refused instead of guessed.
+ */
+export function parseBrl(text: string): number | null {
+  const match = /^(?:r\$ ?)?(\d{1,3}(?:\.\d{3})*,\d{2})$/.exec(normalizeLabel(text));
+  if (!match) return null;
+  return Number(match[1].replace(/\./g, '').replace(',', '.'));
+}
+
+/** Trims and uppercases a FIPE code, or returns null unless it is six digits, a dash and one digit. */
+export function normalizeFipeCode(text: string): string | null {
+  const code = text.trim().toUpperCase();
+  return /^\d{6}-\d$/.test(code) ? code : null;
+}

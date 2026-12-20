@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'bun:test';
-import { parsePtMonth, selectLatestReference, type ReferenceEntry } from './rules';
+import { normalizeFipeCode, parseBrl, parsePtMonth, selectLatestReference, type ReferenceEntry } from './rules';
 
 const SAMPLES_DIR = join(import.meta.dir, '..', '..', '..', 'docs', 'samples', 'fipe');
 
@@ -36,6 +36,19 @@ function readSampleMonthLabels(): string[] {
     }
   }
   return labels;
+}
+
+/** Every price string of the captured FipeAPI payloads: price responses and history entries. */
+function readSamplePrices(): string[] {
+  const prices: string[] = [];
+  for (const payload of readSamples()) {
+    if (!isRecord(payload)) continue;
+    if (isString(payload.price)) prices.push(payload.price);
+    if (Array.isArray(payload.priceHistory)) {
+      prices.push(...payload.priceHistory.map((entry) => (isRecord(entry) ? entry.price : undefined)).filter(isString));
+    }
+  }
+  return prices;
 }
 
 /** Every entry of the captured GET /references response. */
@@ -127,5 +140,56 @@ describe('selectLatestReference', () => {
       code: 'REFERENCES_UNREADABLE',
       message: expect.any(String),
     });
+  });
+});
+
+describe('parseBrl', () => {
+
+  it('parses "R$ 17.199,00" into 17199', () => {
+    expect(parseBrl('R$ 17.199,00')).toBe(17199);
+  });
+
+  it('accepts a missing "R$", no space after it, and non-breaking spaces', () => {
+    expect(parseBrl('R$17.199,00')).toBe(17199);
+    expect(parseBrl('R$\u00A017.199,00')).toBe(17199);
+    expect(parseBrl('17.199,00')).toBe(17199);
+    expect(parseBrl('R$ 800,00')).toBe(800);
+  });
+
+  it('rejects empty, negative and ambiguous amounts', () => {
+    const rejected = [
+      '',
+      '17.199.00',
+      '17,199.00',
+      '-17.199,00',
+      'R$ -17.199,00',
+      '1800,00',
+      '17.199,0',
+      '17.199,000',
+      '1.2345,00',
+      'R$ 17.199',
+      'abc',
+      'R$ 17.199,00 extra',
+    ];
+    expect(rejected.map(parseBrl)).toEqual(rejected.map(() => null));
+  });
+
+  it('parses every price of the captured FipeAPI samples', () => {
+    const prices = readSamplePrices();
+    expect(prices).toHaveLength(26);
+    expect(prices.filter((price) => parseBrl(price) === null)).toEqual([]);
+    expect(parseBrl('R$ 116.336,00')).toBe(116336);
+  });
+});
+
+describe('normalizeFipeCode', () => {
+  it('trims and uppercases a valid code', () => {
+    expect(normalizeFipeCode(' 005078-4 ')).toBe('005078-4');
+    expect(normalizeFipeCode('004278-1')).toBe('004278-1');
+  });
+
+  it('rejects anything that is not six digits, a dash and one digit', () => {
+    const rejected = ['0042781', 'abc', '004278-10', '004278', '', '004278-a', '00427-81'];
+    expect(rejected.map(normalizeFipeCode)).toEqual(rejected.map(() => null));
   });
 });
