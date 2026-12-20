@@ -40,3 +40,30 @@ export function parsePtMonth(text: string): YearMonth | null {
   if (month === undefined) return null;
   return { year: Number(match[2]), month };
 }
+
+export interface ReferenceEntry {
+  code: string;
+  month: string; // "dezembro/2026"
+}
+
+/** A monthly reference of the FIPE table. */
+export interface Reference extends YearMonth {
+  code: string; // opaque, with gaps and out of chronological order: never compare by it
+  key: string; // "2026-12"
+}
+
+const referenceKey = ({ year, month }: YearMonth): string => `${year}-${String(month).padStart(2, '0')}`;
+
+/** The entry of /references whose month is the latest, by calendar and never by code. */
+export function selectLatestReference(entries: ReferenceEntry[]): Reference | undefined {
+  let latest: Reference | undefined;
+  for (const entry of entries) {
+    const yearMonth = parsePtMonth(entry.month);
+    if (!yearMonth) continue;
+    if (latest && (yearMonth.year < latest.year || (yearMonth.year === latest.year && yearMonth.month <= latest.month))) {
+      continue;
+    }
+    latest = { ...yearMonth, code: entry.code, key: referenceKey(yearMonth) };
+  }
+  return latest;
+}

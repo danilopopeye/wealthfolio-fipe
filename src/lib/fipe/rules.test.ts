@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'bun:test';
-import { parsePtMonth } from './rules';
+import { parsePtMonth, selectLatestReference, type ReferenceEntry } from './rules';
 
 const SAMPLES_DIR = join(import.meta.dir, '..', '..', '..', 'docs', 'samples', 'fipe');
 
@@ -38,6 +38,9 @@ function readSampleMonthLabels(): string[] {
   return labels;
 }
 
+/** Every entry of the captured GET /references response. */
+const REFERENCES = readSample('references.json') as ReferenceEntry[];
+
 describe('parsePtMonth', () => {
   it('parses the "/references" format "month/year"', () => {
     expect(parsePtMonth('dezembro/2026')).toEqual({ year: 2026, month: 12 });
@@ -71,5 +74,19 @@ describe('parsePtMonth', () => {
     const labels = readSampleMonthLabels();
     expect(labels).toHaveLength(338);
     expect(labels.filter((label) => parsePtMonth(label) === null)).toEqual([]);
+  });
+});
+
+describe('selectLatestReference', () => {
+  it('selects the chronologically latest entry of /references', () => {
+    expect(selectLatestReference(REFERENCES)).toEqual({ code: '340', year: 2026, month: 12, key: '2026-12' });
+  });
+
+  it('selects by calendar month, never by the largest code', () => {
+    const codes100to116 = REFERENCES.filter((entry) => {
+      const code = Number(entry.code);
+      return code >= 100 && code <= 116;
+    });
+    expect(selectLatestReference(codes100to116)).toEqual({ code: '111', year: 2005, month: 12, key: '2005-12' });
   });
 });
