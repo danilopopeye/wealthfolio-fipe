@@ -530,7 +530,7 @@ Alternativas adiadas, com o levantamento preservado na investigação:
 
 ## 9. Questões abertas
 
-1. **Container descartável:** `wf-fipe-poc` voltou a subir em 2026-12-20 (o antigo não existia mais), com o volume `wf-fipe-poc-data-5`, em `127.0.0.1:8098`, com o addon 0.2.2 e três veículos de teste; a chave descartável fica em `.wf-fipe-poc.env`, fora do git. Mantê-lo ou removê-lo é decisão do usuário, e o comando de remoção depende de autorização.
+1. **Container descartável removido.** `wf-fipe-poc` e o volume `wf-fipe-poc-data-5` foram removidos em 2026-12-20, a pedido do usuário, depois das fases 5 e 6. Para recriar: `docker run -d --name wf-fipe-poc --env-file /home/danilo/code/wealthfolio-fipe/.wf-fipe-poc.env -p 127.0.0.1:8098:8088 -v wf-fipe-poc-data-5:/data ghcr.io/wealthfolio/wealthfolio:3.14.0` (o arquivo `.wf-fipe-poc.env` continua no diretório do projeto, fora do git); a instância nasce vazia, sem perfil, extensão ou veículos, e o comando depende de autorização do usuário.
 2. **Fases 1 a 6 concluídas (2026-12-20):** regras puras, adaptadores, executor e página implementados (128 testes, `tsc --noEmit` e `vite build` verdes) e validados na instância descartável; versão 0.2.2. A próxima etapa é a fase 7 (empacotamento e README) e a instalação na instância pessoal do usuário, feita por ele.
 
 As demais questões da revisão anterior estão fechadas na seção 7: identidade do addon, convenções, guarda móvel de 24 horas, espera de 30 minutos, 429 também para o botão manual e referência explícita.
