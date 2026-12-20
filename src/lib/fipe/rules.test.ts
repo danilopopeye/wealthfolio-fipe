@@ -79,7 +79,10 @@ describe('parsePtMonth', () => {
 
 describe('selectLatestReference', () => {
   it('selects the chronologically latest entry of /references', () => {
-    expect(selectLatestReference(REFERENCES)).toEqual({ code: '340', year: 2026, month: 12, key: '2026-12' });
+    expect(selectLatestReference(REFERENCES)).toEqual({
+      ok: true,
+      value: { code: '340', year: 2026, month: 12, key: '2026-12' },
+    });
   });
 
   it('selects by calendar month, never by the largest code', () => {
@@ -87,6 +90,42 @@ describe('selectLatestReference', () => {
       const code = Number(entry.code);
       return code >= 100 && code <= 116;
     });
-    expect(selectLatestReference(codes100to116)).toEqual({ code: '111', year: 2005, month: 12, key: '2005-12' });
+    expect(selectLatestReference(codes100to116)).toEqual({
+      ok: true,
+      value: { code: '111', year: 2005, month: 12, key: '2005-12' },
+    });
+  });
+
+  it('fails closed when the list is empty', () => {
+    expect(selectLatestReference([])).toEqual({
+      ok: false,
+      code: 'REFERENCES_UNREADABLE',
+      message: expect.any(String),
+    });
+  });
+
+  it('fails closed when no entry has a parseable month', () => {
+    const entries = [
+      { code: '340', month: 'n/a' },
+      { code: '339', month: '' },
+    ];
+    expect(selectLatestReference(entries)).toEqual({
+      ok: false,
+      code: 'REFERENCES_UNREADABLE',
+      message: expect.any(String),
+    });
+  });
+
+  it('fails closed when the latest month appears under two codes', () => {
+    const duplicated = [
+      { code: '339', month: 'novembro/2026' },
+      { code: '340', month: 'dezembro/2026' },
+      { code: '341', month: 'dezembro de 2026' },
+    ];
+    expect(selectLatestReference(duplicated)).toEqual({
+      ok: false,
+      code: 'REFERENCES_UNREADABLE',
+      message: expect.any(String),
+    });
   });
 });

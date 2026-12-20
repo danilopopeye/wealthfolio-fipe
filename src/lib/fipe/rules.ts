@@ -54,16 +54,46 @@ export interface Reference extends YearMonth {
 
 const referenceKey = ({ year, month }: YearMonth): string => `${year}-${String(month).padStart(2, '0')}`;
 
-/** The entry of /references whose month is the latest, by calendar and never by code. */
-export function selectLatestReference(entries: ReferenceEntry[]): Reference | undefined {
+/** Codes a pure rule can fail with. The sync state reuses them verbatim. */
+export type RuleFailureCode = 'REFERENCES_UNREADABLE';
+
+export type RuleResult<T> =
+  | { ok: true; value: T }
+  | { ok: false; code: RuleFailureCode; message: string };
+
+const unreadableReferences = (reason: string): RuleResult<Reference> => ({
+  ok: false,
+  code: 'REFERENCES_UNREADABLE',
+  message: `FIPE references are unreadable: ${reason}`,
+});
+
+/**
+ * The entry of /references whose month is the latest, by calendar and never by
+ * code. Fails closed when no entry can be trusted as the latest one.
+ */
+export function selectLatestReference(entries: ReferenceEntry[]): RuleResult<Reference> {
   let latest: Reference | undefined;
+  let latestIsAmbiguous = false;
   for (const entry of entries) {
     const yearMonth = parsePtMonth(entry.month);
     if (!yearMonth) continue;
-    if (latest && (yearMonth.year < latest.year || (yearMonth.year === latest.year && yearMonth.month <= latest.month))) {
-      continue;
+    if (!latest || isLater(yearMonth, latest)) {
+      latest = { ...yearMonth, code: entry.code, key: referenceKey(yearMonth) };
+      latestIsAmbiguous = false;
+    } else if (isSameMonth(yearMonth, latest) && entry.code !== latest.code) {
+      latestIsAmbiguous = true;
     }
-    latest = { ...yearMonth, code: entry.code, key: referenceKey(yearMonth) };
   }
-  return latest;
+  if (!latest) {
+    return unreadableReferences(entries.length === 0 ? 'the list is empty' : 'no entry has a parseable month');
+  }
+  if (latestIsAmbiguous) {
+    return unreadableReferences(`month ${latest.key} appears under more than one code`);
+  }
+  return { ok: true, value: latest };
 }
+
+const isLater = (a: YearMonth, b: YearMonth): boolean =>
+  a.year > b.year || (a.year === b.year && a.month > b.month);
+
+const isSameMonth = (a: YearMonth, b: YearMonth): boolean => a.year === b.year && a.month === b.month;
