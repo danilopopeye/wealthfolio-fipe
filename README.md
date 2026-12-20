@@ -4,7 +4,7 @@ Records the monthly FIPE table valuation of personal vehicles in the native Weal
 
 ## Status
 
-Phase 0 (the addon lifecycle proof of concept), phase 1 (the pure valuation rules), phase 2 (the FipeAPI adapter and the host port) and phase 3 (the sync runner) of the implementation plan (see `docs/fipe-implementation-plan.md`) are done, each with tests. The addon does not sync prices yet: its page only exercises the addon lifecycle, and nothing wires the runner to it.
+Working version (phases 0 to 4 of the implementation plan, see `docs/fipe-implementation-plan.md`): the addon syncs the monthly FIPE valuation of each associated vehicle into the asset's quote history, with 128 tests over the captured FipeAPI samples. It has not been validated against a running Wealthfolio yet (phases 5 and 6), so expect the integration details listed in the plan to need confirmation.
 
 ## Requirements
 

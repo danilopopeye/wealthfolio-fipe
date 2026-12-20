@@ -4,14 +4,22 @@ All notable changes to this addon are documented in this file. The format is bas
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-20
+
 ### Added
 
+- The monthly sync itself: `enable()` registers the translations and the route, starts the startup check detached and aborts it when the addon is disabled.
+- The vehicles page: the state of the check and of every associated vehicle in the addon's own words, the manual update, the warning and the shortcut to Settings → Addons when the FIPE host is not approved, and the association of a vehicle asset with its FIPE entry, asking for the fuel whenever the model year matches more than one FIPE year.
 - Pure valuation rules in `src/lib/fipe/rules.ts`: FIPE month labels and references, strict BRL amounts, FIPE codes, model year options, price response validation, quote dates, provenance notes and quote classification.
 - Sync decisions in `src/lib/sync/plan.ts`: the moving 24 hour guard, the per-vehicle plan before and after reading the quote history, and the state reduction of a run.
 - The FipeAPI adapter in `src/lib/fipe/api.ts` over an injected transport, and the host port in `src/lib/wf/port.ts` over `ctx.api`, both failing with typed errors.
 - The sync runner in `src/lib/sync/runner.ts`: the single executor that joins concurrent triggers, applies the guard, follows the plan per vehicle, honors the abort signal before every effect and saves the reduced state; `associate` records a vehicle and syncs it alone.
 - `FakeRequest` and `FakeHostApi` in `src/lib/testing/`, the scripted stand-ins the adapter and runner tests go through.
-- `bun test` as the test runner, with 112 tests over the captured FipeAPI samples.
+- `bun test` as the test runner, with 128 tests over the captured FipeAPI samples.
+
+### Removed
+
+- The proof of concept page of phase 0 and its background task.
 
 ## [0.1.2]
 
