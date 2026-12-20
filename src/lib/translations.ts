@@ -33,9 +33,6 @@ const en: AddonTranslationBundle = {
     rate_limited: "The FIPE API's request limit was reached; the next attempt is at {{when}}.",
     nothing_to_do: 'No vehicle is associated yet.',
   },
-  host: {
-    notApproved: 'The FIPE API host ({{host}}) is not approved yet, so no price can be read.',
-  },
   runError: 'Error of the last check',
   vehicle: {
     title: 'Associated vehicles',
@@ -117,9 +114,6 @@ const pt: AddonTranslationBundle = {
     soft_retry_wait: 'Uma tentativa anterior falhou; a próxima verificação automática é {{when}}.',
     rate_limited: 'O limite de requisições da FIPE foi atingido; a próxima tentativa é {{when}}.',
     nothing_to_do: 'Nenhum veículo associado ainda.',
-  },
-  host: {
-    notApproved: 'O host da FIPE ({{host}}) ainda não foi aprovado, então nenhum preço pode ser lido.',
   },
   runError: 'Erro da última verificação',
   vehicle: {

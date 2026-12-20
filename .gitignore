@@ -8,3 +8,6 @@ dist/
 
 # Personal vehicle data (plate, chassis); not part of the addon
 tracker.json
+
+# Throwaway secret of the disposable Wealthfolio used by the integration phases
+.wf-fipe-poc.env

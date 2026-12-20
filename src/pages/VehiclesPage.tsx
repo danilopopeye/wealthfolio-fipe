@@ -252,13 +252,12 @@ export function VehiclesPage({ handles }: { handles: AddonHandles }) {
 
       {hostNotApproved && (
         <Alert variant="warning">
-          <AlertTitle>{t('error.HOST_NOT_APPROVED', { host: FIPE_HOST })}</AlertTitle>
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-4">
-            <span>{t('host.notApproved', { host: FIPE_HOST })}</span>
+          <AlertTitle className="flex flex-wrap items-center justify-between gap-4">
+            <span>{t('error.HOST_NOT_APPROVED', { host: FIPE_HOST })}</span>
             <Button variant="outline" size="sm" onClick={() => void handles.navigate(SETTINGS_ADDONS_ROUTE)}>
               {t('action.settings')}
             </Button>
-          </AlertDescription>
+          </AlertTitle>
         </Alert>
       )}
 
@@ -317,7 +316,11 @@ export function VehiclesPage({ handles }: { handles: AddonHandles }) {
             <div className="grid gap-4 md:grid-cols-3">
               <div className="space-y-2">
                 <Label>{t('associate.asset')}</Label>
-                <Select value={assetId} onValueChange={(value) => setAssetId(value ?? '')}>
+                <Select
+                  items={candidates.map((asset) => ({ value: asset.id, label: asset.name }))}
+                  value={assetId}
+                  onValueChange={(value) => setAssetId(value ?? '')}
+                >
                   <SelectTrigger className="w-full">
                     <SelectValue placeholder={t('associate.asset')} />
                   </SelectTrigger>

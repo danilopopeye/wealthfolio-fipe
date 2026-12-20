@@ -4,6 +4,13 @@ All notable changes to this addon are documented in this file. The format is bas
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-20
+
+### Fixed
+
+- The vehicle selector of the association form shows the vehicle name instead of the asset id once a vehicle is chosen.
+- The warning about the FIPE host not being approved says it once.
+
 ## [0.2.0] - 2026-12-20
 
 ### Added
