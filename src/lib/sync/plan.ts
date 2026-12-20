@@ -185,8 +185,9 @@ export type VehicleOutcome =
   | { assetId: string; status: 'skipped'; reason: SkippedReason; quoteDate: string }
   | { assetId: string; status: 'error'; error: SyncError };
 
+/** How one run ended. `partial` marks a restricted run, which checks some vehicles and so never counts as a completed check. */
 export type RunResult =
-  | { ok: true; reference: Reference; outcomes: VehicleOutcome[]; rateLimitUntil: string | null }
+  | { ok: true; reference: Reference; outcomes: VehicleOutcome[]; rateLimitUntil: string | null; partial?: boolean }
   | { ok: false; error: SyncError; rateLimitUntil: string | null };
 
 const notBefore = (now: Date, ms: number): string => new Date(now.getTime() + ms).toISOString();
@@ -196,7 +197,8 @@ const notBefore = (now: Date, ms: number): string => new Date(now.getTime() + ms
  * automatic triggers for CHECK_INTERVAL_MS, only when the reference and the
  * holdings were read and no vehicle ended in a retryable or rate limited
  * error: blocking errors and skipped months need the user, not another
- * attempt. A failed attempt never blocks the next valid one.
+ * attempt. A failed attempt never blocks the next valid one, and keeps the
+ * vehicle states, since it learned nothing about the configuration.
  */
 export function reduceState(state: SyncState, configs: VehicleConfig[], run: RunResult, now: Date): SyncState {
   const at = now.toISOString();
@@ -211,7 +213,7 @@ export function reduceState(state: SyncState, configs: VehicleConfig[], run: Run
       softRetryNotBefore: waits ? notBefore(now, SOFT_RETRY_MS) : state.softRetryNotBefore,
       rateLimitUntil: run.rateLimitUntil ?? null,
       lastRunError: run.error,
-      vehicles,
+      vehicles: state.vehicles,
     };
   }
 
@@ -245,7 +247,7 @@ export function reduceState(state: SyncState, configs: VehicleConfig[], run: Run
   }
 
   return {
-    lastSuccessfulCheckAt: incomplete ? state.lastSuccessfulCheckAt : at,
+    lastSuccessfulCheckAt: incomplete || run.partial ? state.lastSuccessfulCheckAt : at,
     lastAttemptAt: at,
     softRetryNotBefore: retryable ? notBefore(now, SOFT_RETRY_MS) : null,
     rateLimitUntil: run.rateLimitUntil ?? null,

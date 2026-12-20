@@ -263,4 +263,20 @@ describe('reduceState', () => {
     const before = { ...EMPTY_SYNC_STATE, vehicles: { 'asset-1': EMPTY_VEHICLE_STATE, 'asset-2': EMPTY_VEHICLE_STATE } };
     expect(reduceState(before, [config], runOk([]), now).vehicles).toEqual({ 'asset-1': EMPTY_VEHICLE_STATE });
   });
+
+  it('does not count a restricted run as a completed check', () => {
+    const before = state({ lastSuccessfulCheckAt: iso(NOW - CHECK_INTERVAL_MS) });
+    const next = reduceState(before, [config], { ...runOk([{ assetId: 'asset-1', status: 'written' }]), partial: true }, now);
+    expect(next.lastSuccessfulCheckAt).toBe(before.lastSuccessfulCheckAt);
+    expect(next.vehicles['asset-1'].lastSyncedAt).toBe(iso(NOW));
+  });
+
+  it('keeps the vehicle states of a failed run, which learned nothing about the configuration', () => {
+    const before = {
+      ...EMPTY_SYNC_STATE,
+      vehicles: { 'asset-1': { lastSyncedAt: iso(NOW), lastError: null, skipped: null } },
+    };
+    const next = reduceState(before, [], { ok: false, error: error('HOST_API_ERROR'), rateLimitUntil: null }, now);
+    expect(next.vehicles).toEqual(before.vehicles);
+  });
 });
