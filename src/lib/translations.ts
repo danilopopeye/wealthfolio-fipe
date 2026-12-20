@@ -38,6 +38,7 @@ const en: AddonTranslationBundle = {
   },
   runError: 'Error of the last check',
   vehicle: {
+    title: 'Associated vehicles',
     missingAsset: 'The asset is no longer among the alternative assets',
     synced: 'Updated {{when}}',
     pending: 'Not synced yet',
@@ -122,6 +123,7 @@ const pt: AddonTranslationBundle = {
   },
   runError: 'Erro da última verificação',
   vehicle: {
+    title: 'Veículos associados',
     missingAsset: 'O ativo não está mais entre os ativos alternativos',
     synced: 'Atualizado em {{when}}',
     pending: 'Ainda não sincronizado',

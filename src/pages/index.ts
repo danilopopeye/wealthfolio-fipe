@@ -1,1 +1,1 @@
-export { PocPage } from './PocPage';
+export { VehiclesPage } from './VehiclesPage';
