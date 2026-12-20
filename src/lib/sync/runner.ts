@@ -67,16 +67,6 @@ const rateLimitUntilOf = (error: unknown, now: Date): string | null => {
   return new Date(now.getTime() + seconds * 1000).toISOString();
 };
 
-const BLOCK_MESSAGES: Record<
-  'ASSET_MISSING' | 'ASSET_NOT_VEHICLE' | 'ASSET_NOT_BRL',
-  (config: VehicleConfig, asset: AlternativeAssetHolding | undefined) => string
-> = {
-  ASSET_MISSING: (config) => `the asset ${config.assetId} is no longer among the alternative assets`,
-  ASSET_NOT_VEHICLE: (_config, asset) => `${asset?.name ?? 'the asset'} is a ${asset?.kind ?? 'unknown kind'}, not a vehicle`,
-  ASSET_NOT_BRL: (_config, asset) =>
-    `${asset?.name ?? 'the asset'} is valued in ${asset?.currency ?? 'an unknown currency'}, not BRL`,
-};
-
 /**
  * The single executor of a sync. Triggers that arrive while a run is in
  * progress join it; a restricted run waits for it. The runner only performs
@@ -128,12 +118,13 @@ export function createSyncRunner(deps: SyncDeps): SyncRunner {
       outcome: { assetId, status: 'error', error: toSyncError(error, at) },
     });
 
+    // The page names these codes itself; the message stays empty unless it adds something the code does not say.
     const plan = planVehicle({ config, state: state.vehicles[assetId], reference, asset, trigger });
     switch (plan.action) {
       case 'skip':
         return { outcome: { assetId, status: 'not_attempted' } };
       case 'block':
-        return failed(plan.code, BLOCK_MESSAGES[plan.code](config, asset));
+        return failed(plan.code, '');
       case 'proceed':
         break;
     }
@@ -148,7 +139,7 @@ export function createSyncRunner(deps: SyncDeps): SyncRunner {
 
     const historyPlan = planHistory({ history, reference, purchaseDate: vehicle.purchaseDate });
     if (historyPlan.action === 'imported') return { outcome: { assetId, status: 'imported' } };
-    if (historyPlan.action === 'block') return failed(historyPlan.code, 'the asset has no purchase date');
+    if (historyPlan.action === 'block') return failed(historyPlan.code, '');
     if (historyPlan.action === 'skip_month') {
       return { outcome: { assetId, status: 'skipped', reason: historyPlan.reason, quoteDate: historyPlan.quoteDate } };
     }

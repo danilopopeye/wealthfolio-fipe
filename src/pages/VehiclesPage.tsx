@@ -209,7 +209,7 @@ export function VehiclesPage({ handles }: { handles: AddonHandles }) {
       return (
         <Alert variant={isBlocking(entry.lastError.code) ? 'destructive' : 'warning'}>
           <AlertTitle>{errorText(entry.lastError.code)}</AlertTitle>
-          <AlertDescription>{entry.lastError.message}</AlertDescription>
+          {entry.lastError.message && <AlertDescription>{entry.lastError.message}</AlertDescription>}
         </Alert>
       );
     }
@@ -266,7 +266,7 @@ export function VehiclesPage({ handles }: { handles: AddonHandles }) {
           <AlertTitle>
             {t('runError')}: {errorText(lastError.code)}
           </AlertTitle>
-          <AlertDescription>{lastError.message}</AlertDescription>
+          {lastError.message && <AlertDescription>{lastError.message}</AlertDescription>}
         </Alert>
       )}
 

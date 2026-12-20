@@ -4,6 +4,12 @@ All notable changes to this addon are documented in this file. The format is bas
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-20
+
+### Changed
+
+- Errors that the addon names itself (a missing purchase date, an asset that is no longer a vehicle in BRL) no longer repeat an English technical detail under the message.
+
 ## [0.2.1] - 2026-12-20
 
 ### Fixed
