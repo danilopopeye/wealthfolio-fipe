@@ -14,7 +14,8 @@
     "package": "python3 scripts/package.py",
     "bundle": "bun run clean && bun run build && bun run package",
     "lint": "tsc --noEmit",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit",
+    "test": "bun test"
   },
   "peerDependencies": {
     "@tanstack/react-query": "^5.90.0",
@@ -27,15 +28,16 @@
     "recharts": "^3.7.0"
   },
   "devDependencies": {
-    "@tanstack/react-query": "^5.90.20",
     "@tailwindcss/vite": "^4.1.13",
-    "@wealthfolio/addon-dev-tools": "^3.14.0",
-    "@wealthfolio/addon-sdk": "^3.14.0",
-    "@wealthfolio/ui": "^3.14.0",
+    "@tanstack/react-query": "^5.90.20",
+    "@types/bun": "^1.5.0",
     "@types/node": "^20.0.0",
     "@types/react": "^19.2.13",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.0.2",
+    "@wealthfolio/addon-dev-tools": "^3.14.0",
+    "@wealthfolio/addon-sdk": "^3.14.0",
+    "@wealthfolio/ui": "^3.14.0",
     "date-fns": "^4.1.0",
     "lucide-react": "^1.70.0",
     "react": "^19.2.4",
