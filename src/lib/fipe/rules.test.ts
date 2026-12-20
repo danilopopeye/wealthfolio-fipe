@@ -9,7 +9,9 @@ import {
   parsePtMonth,
   resolveYearOptions,
   selectLatestReference,
+  type Reference,
   type ReferenceEntry,
+  validatePriceResponse,
   type YearOption,
 } from './rules';
 
@@ -247,5 +249,78 @@ describe('modelYearOf', () => {
   it('reads the model year from a yearId, where 32000 is the zero km entry', () => {
     expect(modelYearOf('2006-1')).toBe(2006);
     expect(modelYearOf('32000-5')).toBe(32000);
+  });
+});
+
+describe('validatePriceResponse', () => {
+  const fetchedAt = '2026-12-19T22:07:00Z';
+  const december: Reference = { code: '340', year: 2026, month: 12, key: '2026-12' };
+  const november: Reference = { code: '339', year: 2026, month: 11, key: '2026-11' };
+  const corsa = { vehicleType: 'cars', fipeCode: '004278-1', yearId: '2006-1', fuelLabel: 'Gasolina' } as const;
+  const corsaDecember = () => readSample('cars-004278-1-years-2006-1.json') as Record<string, unknown>;
+  const corsaAt = (body: unknown, reference: Reference = december) =>
+    validatePriceResponse(body, { ...corsa, reference, fetchedAt });
+
+  it('accepts the price of the selected reference and normalizes it into a valuation', () => {
+    expect(corsaAt(corsaDecember())).toEqual({
+      ok: true,
+      value: {
+        fipeCode: '004278-1',
+        yearId: '2006-1',
+        modelYear: 2006,
+        fuel: 'Gasolina',
+        price: 17199,
+        currency: 'BRL',
+        referenceCode: '340',
+        referenceMonth: 'dezembro de 2026',
+        referenceKey: '2026-12',
+        referenceDate: '2026-12-01',
+        fetchedAt,
+      },
+    });
+  });
+
+  it('is a retryable mismatch when the price is for another month than the selected reference', () => {
+    const novemberPrice = readSample('cars-004278-1-years-2006-1-reference-339.json');
+    expect(corsaAt(novemberPrice)).toEqual({ ok: false, code: 'REFERENCE_MISMATCH', message: expect.any(String) });
+    expect(corsaAt(novemberPrice, november).ok).toBe(true);
+  });
+
+  it('is a blocking mismatch when the response describes another vehicle than the association', () => {
+    const mismatches = [
+      { ...corsaDecember(), codeFipe: '005078-4' },
+      { ...corsaDecember(), modelYear: 2005 },
+      { ...corsaDecember(), fuel: 'Álcool' },
+      { ...corsaDecember(), vehicleType: 2 },
+    ];
+    for (const body of mismatches) {
+      expect(corsaAt(body)).toEqual({ ok: false, code: 'IDENTITY_MISMATCH', message: expect.any(String) });
+    }
+  });
+
+  it('compares the fuel without accents or case', () => {
+    const alcohol = readSample('cars-005078-4-years-1999-2.json');
+    const expectAlcohol = { vehicleType: 'cars', fipeCode: '005078-4', yearId: '1999-2', fuelLabel: 'Alcool' } as const;
+    expect(validatePriceResponse(alcohol, { ...expectAlcohol, reference: december, fetchedAt }).ok).toBe(true);
+    expect(corsaAt({ ...corsaDecember(), fuel: 'GASOLINA' }).ok).toBe(true);
+  });
+
+  it('is a retryable bad response when the body is not what the price endpoint returns', () => {
+    const html = readFileSync(join(SAMPLES_DIR, '..', 'fipe-official', 'error-404-html-post-with-empty-form.html'), 'utf8');
+    const bad = [
+      null,
+      html,
+      [],
+      { ...corsaDecember(), price: undefined },
+      { ...corsaDecember(), price: 17199 },
+      { ...corsaDecember(), price: '17.199.00' },
+      { ...corsaDecember(), referenceMonth: undefined },
+      { ...corsaDecember(), referenceMonth: 'n/a' },
+      { ...corsaDecember(), modelYear: '2006' },
+      { ...corsaDecember(), vehicleType: '1' },
+    ];
+    for (const body of bad) {
+      expect(corsaAt(body)).toEqual({ ok: false, code: 'BAD_RESPONSE', message: expect.any(String) });
+    }
   });
 });

@@ -28,6 +28,10 @@ function normalizeLabel(text: string): string {
     .trim();
 }
 
+const isString = (value: unknown): value is string => typeof value === 'string';
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+
 /**
  * Parses a Brazilian Portuguese month label such as "dezembro/2026" (the
  * /references format) or "dezembro de 2026" (the price and history format)
@@ -55,7 +59,7 @@ export interface Reference extends YearMonth {
 const referenceKey = ({ year, month }: YearMonth): string => `${year}-${String(month).padStart(2, '0')}`;
 
 /** Codes a pure rule can fail with. The sync state reuses them verbatim. */
-export type RuleFailureCode = 'REFERENCES_UNREADABLE';
+export type RuleFailureCode = 'REFERENCES_UNREADABLE' | 'IDENTITY_MISMATCH' | 'REFERENCE_MISMATCH' | 'BAD_RESPONSE';
 
 export type RuleResult<T> =
   | { ok: true; value: T }
@@ -158,4 +162,99 @@ export function resolveYearOptions(options: YearOption[], modelYear: number): Ye
     .filter((year) => Number.isFinite(year))
     .sort((a, b) => a - b);
   return { kind: 'not_found', availableYears };
+}
+
+export type VehicleType = 'cars';
+
+/** What the price response of one vehicle has to agree with. */
+export interface PriceExpectation {
+  vehicleType: VehicleType;
+  fipeCode: string;
+  yearId: string;
+  fuelLabel: string;
+}
+
+/** The context a price response is validated in. */
+export interface PriceContext extends PriceExpectation {
+  reference: Reference;
+  fetchedAt: string; // ISO instant of the request, audit only
+}
+
+/** The price of one vehicle at one FIPE reference, as read from the FipeAPI. */
+export interface VehicleValuation {
+  fipeCode: string;
+  yearId: string;
+  modelYear: number;
+  fuel: string;
+  price: number; // reais, for example 17199
+  currency: 'BRL';
+  referenceCode: string;
+  referenceMonth: string; // original label
+  referenceKey: string; // "2026-12"
+  referenceDate: string; // "2026-12-01"
+  fetchedAt: string;
+}
+
+/** vehicleType as the FipeAPI numbers it. */
+const VEHICLE_TYPE_IDS: Record<VehicleType, number> = { cars: 1 };
+
+const pad2 = (value: number): string => String(value).padStart(2, '0');
+
+/** The first day of a reference month, as a YYYY-MM-DD date. */
+export const referenceDateOf = (reference: YearMonth): string => `${reference.year}-${pad2(reference.month)}-01`;
+
+const ruleFailure = <T>(code: RuleFailureCode, message: string): RuleResult<T> => ({ ok: false, code, message });
+
+/**
+ * Validates a price response against the association and the selected
+ * reference, and normalizes it into a valuation. A response about another
+ * vehicle is a blocking identity mismatch; a price for another month is a
+ * retryable reference mismatch; anything that is not the expected shape is a
+ * retryable bad response.
+ */
+export function validatePriceResponse(body: unknown, context: PriceContext): RuleResult<VehicleValuation> {
+  const { reference, fetchedAt } = context;
+  if (!isRecord(body)) return ruleFailure('BAD_RESPONSE', 'the price response is not a JSON object');
+  const { price, referenceMonth, codeFipe, modelYear, fuel } = body;
+  if (!isString(price) || !isString(referenceMonth) || !isString(codeFipe) || typeof modelYear !== 'number' || !isString(fuel)) {
+    return ruleFailure('BAD_RESPONSE', 'the price response lacks price, referenceMonth, codeFipe, modelYear or fuel');
+  }
+  const vehicleType = body.vehicleType;
+  if (vehicleType !== undefined && vehicleType !== null && typeof vehicleType !== 'number') {
+    return ruleFailure('BAD_RESPONSE', 'vehicleType is not a number');
+  }
+  if (
+    codeFipe !== context.fipeCode ||
+    modelYear !== modelYearOf(context.yearId) ||
+    normalizeLabel(fuel) !== normalizeLabel(context.fuelLabel) ||
+    (typeof vehicleType === 'number' && vehicleType !== VEHICLE_TYPE_IDS[context.vehicleType])
+  ) {
+    return ruleFailure(
+      'IDENTITY_MISMATCH',
+      `the price response describes ${codeFipe} ${modelYear} ${fuel} (vehicleType ${String(vehicleType)}), not the associated ${context.fipeCode} ${context.yearId} ${context.fuelLabel}`,
+    );
+  }
+  const month = parsePtMonth(referenceMonth);
+  if (!month) return ruleFailure('BAD_RESPONSE', `referenceMonth "${referenceMonth}" is not a month`);
+  if (month.year !== reference.year || month.month !== reference.month) {
+    return ruleFailure('REFERENCE_MISMATCH', `the price is for ${referenceMonth}, but the selected reference is ${reference.key}`);
+  }
+  const amount = parseBrl(price);
+  if (amount === null) return ruleFailure('BAD_RESPONSE', `price "${price}" is not a BRL amount`);
+  return {
+    ok: true,
+    value: {
+      fipeCode: codeFipe,
+      yearId: context.yearId,
+      modelYear,
+      fuel,
+      price: amount,
+      currency: 'BRL',
+      referenceCode: reference.code,
+      referenceMonth,
+      referenceKey: reference.key,
+      referenceDate: referenceDateOf(reference),
+      fetchedAt,
+    },
+  };
 }
