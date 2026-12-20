@@ -21,6 +21,7 @@ export class FakeHostApi implements HostApi {
   assets: AlternativeAssetHolding[] = [];
   readonly history = new Map<string, Quote[]>();
   readonly quoteUpdates: Array<{ assetId: string; quote: Quote }> = [];
+  readonly historyReads: string[] = [];
   readonly logs: FakeLog[] = [];
   approvedHosts: string[] = [];
 
@@ -51,6 +52,7 @@ export class FakeHostApi implements HostApi {
   readonly quotes = {
     getHistory: async (assetId: string): Promise<Quote[]> => {
       this.check('getHistory');
+      this.historyReads.push(assetId);
       return this.history.get(assetId) ?? [];
     },
     update: async (assetId: string, quote: Quote): Promise<void> => {

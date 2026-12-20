@@ -99,4 +99,11 @@ describe('FakeHostApi', () => {
       Error,
     );
   });
+
+  it('records which histories were read', async () => {
+    const host = new FakeHostApi();
+    await host.quotes.getHistory('asset-1');
+    await host.quotes.getHistory('asset-2');
+    expect(host.historyReads).toEqual(['asset-1', 'asset-2']);
+  });
 });
