@@ -115,3 +115,47 @@ export function normalizeFipeCode(text: string): string | null {
   const code = text.trim().toUpperCase();
   return /^\d{6}-\d$/.test(code) ? code : null;
 }
+
+/** One entry of GET /cars/{fipeCode}/years. */
+export interface YearOption {
+  code: string; // "1999-1"
+  name: string; // "1999 Gasolina"
+}
+
+/** The /years option confirmed for a vehicle. */
+export interface YearChoice {
+  yearId: string; // "1999-1"
+  fuelLabel: string; // "Gasolina"
+}
+
+export type YearResolution =
+  | { kind: 'resolved'; choice: YearChoice }
+  | { kind: 'ambiguous'; choices: YearChoice[] }
+  | { kind: 'not_found'; availableYears: number[] };
+
+/** The fuel label of a /years option: its name without the leading model year. */
+export function fuelLabelOf(name: string): string {
+  return name.replace(/^\d+\s+/, '').trim();
+}
+
+/** The model year of a /years code; 32000 is the zero km entry. */
+export function modelYearOf(yearId: string): number {
+  return Number(yearId.split('-')[0]);
+}
+
+/**
+ * The /years options of a model year. A single match resolves the yearId;
+ * several mean the user must pick the fuel; none lists the years that do
+ * exist. The addon never picks the first option of an ambiguous year.
+ */
+export function resolveYearOptions(options: YearOption[], modelYear: number): YearResolution {
+  const prefix = `${modelYear}-`;
+  const matches = options.filter((option) => option.code.startsWith(prefix));
+  const toChoice = ({ code, name }: YearOption): YearChoice => ({ yearId: code, fuelLabel: fuelLabelOf(name) });
+  if (matches.length === 1) return { kind: 'resolved', choice: toChoice(matches[0]) };
+  if (matches.length > 1) return { kind: 'ambiguous', choices: matches.map(toChoice) };
+  const availableYears = [...new Set(options.map((option) => modelYearOf(option.code)))]
+    .filter((year) => Number.isFinite(year))
+    .sort((a, b) => a - b);
+  return { kind: 'not_found', availableYears };
+}

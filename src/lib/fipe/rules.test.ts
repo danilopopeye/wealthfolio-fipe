@@ -1,7 +1,17 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'bun:test';
-import { normalizeFipeCode, parseBrl, parsePtMonth, selectLatestReference, type ReferenceEntry } from './rules';
+import {
+  fuelLabelOf,
+  modelYearOf,
+  normalizeFipeCode,
+  parseBrl,
+  parsePtMonth,
+  resolveYearOptions,
+  selectLatestReference,
+  type ReferenceEntry,
+  type YearOption,
+} from './rules';
 
 const SAMPLES_DIR = join(import.meta.dir, '..', '..', '..', 'docs', 'samples', 'fipe');
 
@@ -191,5 +201,51 @@ describe('normalizeFipeCode', () => {
   it('rejects anything that is not six digits, a dash and one digit', () => {
     const rejected = ['0042781', 'abc', '004278-10', '004278', '', '004278-a', '00427-81'];
     expect(rejected.map(normalizeFipeCode)).toEqual(rejected.map(() => null));
+  });
+});
+
+describe('resolveYearOptions', () => {
+  const yearsOf = (name: string) => readSample(name) as YearOption[];
+
+  it('resolves a model year that has a single option', () => {
+    expect(resolveYearOptions(yearsOf('cars-004278-1-years.json'), 2006)).toEqual({
+      kind: 'resolved',
+      choice: { yearId: '2006-1', fuelLabel: 'Gasolina' },
+    });
+  });
+
+  it('reports every option of an ambiguous model year instead of picking one', () => {
+    expect(resolveYearOptions(yearsOf('cars-005078-4-years.json'), 1999)).toEqual({
+      kind: 'ambiguous',
+      choices: [
+        { yearId: '1999-1', fuelLabel: 'Gasolina' },
+        { yearId: '1999-2', fuelLabel: 'Álcool' },
+      ],
+    });
+  });
+
+  it('lists the existing years when the model year does not exist', () => {
+    expect(resolveYearOptions(yearsOf('cars-004278-1-years.json'), 2014)).toEqual({
+      kind: 'not_found',
+      availableYears: [2005, 2006],
+    });
+    expect(resolveYearOptions(yearsOf('cars-brands-21-models-505-years.json'), 2012)).toEqual({
+      kind: 'not_found',
+      availableYears: [2003, 2004, 2005, 2006, 2007, 2008, 2009, 2014, 2015, 2016],
+    });
+  });
+});
+
+describe('fuelLabelOf', () => {
+  it('strips the leading model year from a /years name', () => {
+    expect(fuelLabelOf('1999 Gasolina')).toBe('Gasolina');
+    expect(fuelLabelOf('2018 Flex')).toBe('Flex');
+  });
+});
+
+describe('modelYearOf', () => {
+  it('reads the model year from a yearId, where 32000 is the zero km entry', () => {
+    expect(modelYearOf('2006-1')).toBe(2006);
+    expect(modelYearOf('32000-5')).toBe(32000);
   });
 });
