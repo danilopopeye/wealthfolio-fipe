@@ -1,0 +1,48 @@
+{
+  "name": "wealthfolio-fipe-vehicles-addon",
+  "version": "0.1.2",
+  "description": "Monthly FIPE table valuation of personal vehicles, recorded in the native Wealthfolio quote history",
+  "type": "module",
+  "main": "dist/addon.js",
+  "keywords": ["wealthfolio", "addon", "fipe", "vehicles"],
+  "license": "MIT",
+  "author": "Danilo",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite build --watch",
+    "clean": "rm -rf dist",
+    "package": "python3 scripts/package.py",
+    "bundle": "bun run clean && bun run build && bun run package",
+    "lint": "tsc --noEmit",
+    "type-check": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "@tanstack/react-query": "^5.90.0",
+    "@wealthfolio/addon-sdk": "^3.14.0",
+    "@wealthfolio/ui": "^3.14.0",
+    "date-fns": "^4.1.0",
+    "lucide-react": "^1.70.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "recharts": "^3.7.0"
+  },
+  "devDependencies": {
+    "@tanstack/react-query": "^5.90.20",
+    "@tailwindcss/vite": "^4.1.13",
+    "@wealthfolio/addon-dev-tools": "^3.14.0",
+    "@wealthfolio/addon-sdk": "^3.14.0",
+    "@wealthfolio/ui": "^3.14.0",
+    "@types/node": "^20.0.0",
+    "@types/react": "^19.2.13",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.0.2",
+    "date-fns": "^4.1.0",
+    "lucide-react": "^1.70.0",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
+    "recharts": "^3.7.0",
+    "tailwindcss": "^4.1.13",
+    "typescript": "^5.9.2",
+    "vite": "^7.1.5"
+  }
+}

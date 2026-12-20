@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.zip
+*.tsbuildinfo
+.vite/
+.DS_Store
+._.DS_Store
+
+# Personal vehicle data (plate, chassis); not part of the addon
+tracker.json
