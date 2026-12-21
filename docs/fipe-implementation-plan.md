@@ -23,7 +23,7 @@ Associar um veículo cadastrado no Wealthfolio a uma entrada FIPE e registrar su
 
 ### 1.3 Adiado para versões futuras
 
-Provedor oficial da FIPE, importação de histórico, motocicletas e caminhões, token e cofre de segredos, gatilho por `events.market.onSyncComplete`, proxy ou API própria, banco de dados próprio. O levantamento de cada um está preservado na investigação (seções 1.4, 2 e 3.7) e as razões de adiar, na seção 7 deste plano.
+Provedor oficial da FIPE, importação de histórico, motocicletas e caminhões, token e cofre de segredos, gatilho por `events.market.onSyncComplete`, proxy ou API própria, banco de dados próprio. O levantamento de cada um está preservado na investigação (seções 1.4, 2 e 3.7) e as razões de adiar, na seção 7 deste plano. A importação de histórico até a data de compra continua adiada: sem plano pago a FipeAPI só entrega os dois meses anteriores ao vigente (seção 10).
 
 ## 2. Arquitetura da primeira versão
 
@@ -63,7 +63,7 @@ flowchart LR
 | Módulo | Responsabilidade | Depende de | Como é testado |
 | --- | --- | --- | --- |
 | `src/addon.tsx` | `enable()`: registra rota e item de sidebar em tempo de execução, dispara a sincronização de arranque **sem `await`** e devolve um `disable()` que aborta as operações pendentes | `ctx` | verificação de tipos e integração (fases 0 e 5) |
-| `src/lib/fipe/rules.ts` | Funções puras: parser de mês, seleção da referência, parser de preço, normalização do código FIPE, resolução de `/years`, validação do preço, datas, construção da cotação e da proveniência, classificação das cotações existentes | nada | testes de unidade com as amostras de `docs/samples` |
+| `src/lib/fipe/rules.ts` | Funções puras: parser de mês, seleção da referência, parser de preço, normalização do código FIPE, resolução de `/years`, validação do preço, datas, construção da cotação, seleção da janela de meses e classificação das cotações existentes | nada | testes de unidade com as amostras de `docs/samples` |
 | `src/lib/fipe/api.ts` | Adapter da FipeAPI sobre um `request` injetável: `getReferences`, `getYears`, `getPrice`; converte status e falhas de transporte em erros tipados | função `request` com a forma de `NetworkRequest`/`NetworkResponse` | unidade com `request` falso |
 | `src/lib/wf/port.ts` | Portas do host: `listVehicles`, `getHistory`, `updateQuote`, `getVehicles`/`setVehicles`, `getSync`/`setSync`, `log` | `ctx.api` | unidade com host falso |
 | `src/lib/sync/plan.ts` | Função pura que, dado o estado, as configurações, os holdings, a referência selecionada, o gatilho e o relógio, decide por veículo entre pular, bloquear ou prosseguir | `fipe/rules` | unidade |
@@ -128,6 +128,8 @@ interface Reference {
 
 ### 3.3 Avaliação normalizada, cotação e proveniência
 
+> **Revisão da 0.3.0 (seção 10):** a cotação sai sem `notes`, e um mês conta como registrado pela cotação que estiver na data. O marcador e `parseAddonNotes` descritos abaixo são o que as versões 0.2.x faziam.
+
 ```ts
 interface VehicleValuation {
   fipeCode: string;
@@ -157,7 +159,7 @@ const quote: Quote = {
   open: price, high: price, low: price, close: price, adjclose: price,
   volume: 0,
   currency: 'BRL',
-  notes: buildNotes(valuation),
+  notes: null,                            // sem nota desde a 0.3.0; as versões 0.2.x gravavam a proveniência
 };
 ```
 
@@ -185,7 +187,7 @@ type SyncErrorCode =
   | 'RATE_LIMITED';
 
 // resultado terminal, sem erro: o mês foi deliberadamente não gravado
-type SkippedReason = 'MANUAL_QUOTE_PRESERVED' | 'QUOTE_DATE_COLLISION';
+type SkippedReason = 'MANUAL_QUOTE_PRESERVED'; // até a 0.2.2 havia também QUOTE_DATE_COLLISION, que dependia do marcador
 
 interface SyncError { code: SyncErrorCode; message: string; at: string }
 
@@ -263,6 +265,8 @@ sequenceDiagram
   R->>S: setSync
 ```
 
+> **Revisão da 0.3.0 (seção 10):** os passos 7.3 e 7.5 mudaram, e há o passo 7.10. O mês conta como registrado quando há qualquer cotação na data, e só a avaliação de compra vira mês ignorado; depois do mês selecionado o executor preenche os dois meses anteriores.
+
 Passos do executor, na ordem:
 
 1. **Executor único.** Se já houver uma execução em andamento, o gatilho entra na mesma promessa; nunca há duas execuções concorrentes entre `enable()`, a página e o botão. Uma sincronização restrita a um veículo (pós-associação) aguarda a execução corrente terminar e roda em seguida.
@@ -281,6 +285,7 @@ Passos do executor, na ordem:
    7. Validação: HTTP 200, corpo JSON com os campos esperados, `codeFipe` igual ao configurado, `modelYear` igual ao ano do `yearId`, `fuel` igual ao `fuelLabel` sem diferenciar acentos nem caixa, `vehicleType` igual a 1 quando presente, preço parseável, `referenceMonth` parseável e **igual ao mês da referência selecionada**. Divergência de identidade é bloqueante (`IDENTITY_MISMATCH`); divergência de mês é retentável (`REFERENCE_MISMATCH`); corpo que não é JSON ou campo ausente é retentável (`BAD_RESPONSE`).
    8. Datas: `referenceDate` = primeiro dia do `referenceMonth`; `quoteDate = max(referenceDate, purchaseDate)` (seção 4.3). Como o mês foi validado contra a referência selecionada, a data é a mesma da conferência do passo 5.
    9. `quotes.update(assetId, quote)` com o `id` determinístico, após conferir o sinal de cancelamento. Falha do host é retentável e não altera a última cotação válida. O resultado é `written`.
+   10. **Meses anteriores (0.3.0).** Para cada uma das referências dos dois meses anteriores ao selecionado, `planMonth` com as mesmas regras: mês todo anterior à compra não pede nada; cotação na data conta como registrado; a avaliação de compra na data de compra é deixada como está, sem registro em `skipped`; senão consulta o preço com o código daquele mês, valida contra aquele mês e grava. Recusa (402, 404), preço de outro mês ou falha do host ao gravar encerram o preenchimento daquele veículo naquela execução, sem erro no estado; um 429 encerra a execução inteira com `rateLimitUntil`.
 8. **Redução do estado.** `lastAttemptAt = agora`; `selectedReference` = a referência lida; por veículo, `lastError` = erro do resultado ou `null` quando não há erro, `lastSyncedAt = agora` em `imported` e `written`, e `skipped` = o registro do mês ignorado quando é o caso, ou `null` em `imported` e `written`; `rateLimitUntil = agora + x-ratelimit-reset` (24 horas se o cabeçalho faltar) quando alguma resposta foi 429; `softRetryNotBefore = agora + 30 minutos` quando houve erro retentável que não seja 429; `lastSuccessfulCheckAt = agora` somente quando a referência e os holdings foram lidos e nenhum veículo terminou em erro retentável. Erros bloqueantes e meses ignorados não impedem a verificação de contar como concluída, porque não há nada automático a fazer com eles; uma falha global vai para `lastRunError` e também não conta. Entradas de veículos removidos da configuração são apagadas.
 
 Semântica da guarda:
@@ -298,7 +303,7 @@ Uma tentativa que falhou nunca impede a próxima tentativa válida: o único cam
 
 ### 4.3 Datas: referência, cotação e compra
 
-Três datas, mantidas separadas: `referenceDate` é o primeiro dia do mês de referência FIPE; `quoteDate` é a data usada no `timestamp` da cotação, às 12:00 UTC; `fetchedAt` é o instante da consulta e vai só para `createdAt` e para as `notes`. A referência original nunca é alterada para acomodar a data de compra: fica registrada nas `notes`.
+Três datas, mantidas separadas: `referenceDate` é o primeiro dia do mês de referência FIPE; `quoteDate` é a data usada no `timestamp` da cotação, às 12:00 UTC; `fetchedAt` é o instante da consulta e vai só para `createdAt`. A referência original nunca é alterada para acomodar a data de compra (até a 0.2.2 ela ficava registrada nas `notes`; desde a 0.3.0 a cotação não leva nota).
 
 O patrimônio líquido conta um ativo alternativo em qualquer data em que exista cotação anterior ou igual a ela, sem olhar a data de compra **[código upstream]**. Por isso `quoteDate = max(referenceDate, purchaseDate)`, aplicada principalmente na primeira cotação:
 
@@ -317,6 +322,8 @@ A data de compra é opcional na interface nativa, e o comportamento sem ela é e
 Uma referência publicada antes do início do mês produziria uma cotação com data futura; o host ignora cotações futuras no valor atual, o que torna o caso inofensivo. Isso foi lido no código e não exercitado. **[código upstream, não verificado]**
 
 ### 4.4 Avaliações manuais: preservação e override temporário
+
+> **Revisão da 0.3.0 (seção 10):** não há mais marcador. O addon não distingue a própria cotação da avaliação do usuário, e não precisa: o que estiver na data fica, e o mês conta como registrado; só a avaliação de compra (valor de compra na data de compra) vira mês ignorado, para explicar o mês sem cotação FIPE.
 
 As cotações FIPE são gravadas com `dataSource: MANUAL` porque essa é a fonte das avaliações de ativos alternativos no host, e o próprio Wealthfolio cria cotações `MANUAL` ao cadastrar o ativo. Por isso o addon nunca assume que uma cotação manual existente é sua. **[código upstream]**
 
@@ -345,10 +352,11 @@ A ramificação é sempre pelo status HTTP ou pelo tipo de falha, nunca pelo tex
 | HTTP 401, 402 ou outro status não listado | `UNEXPECTED_STATUS` | bloqueante | Fora do fluxo esperado sem token e sem histórico; registrar o status e não tentar de novo |
 | `referenceMonth` diferente da referência selecionada | `REFERENCE_MISMATCH` | retentável | Provável atraso de cache; nada é gravado e a página explica |
 | `codeFipe`, `modelYear`, `fuel` ou `vehicleType` incompatíveis com a configuração | `IDENTITY_MISMATCH` | bloqueante | Reassociar o veículo |
-| Avaliação manual na mesma data da cotação FIPE | `skipped` com `MANUAL_QUOTE_PRESERVED` | terminal | Mês ignorado; reavaliar só pelo botão manual |
+| Avaliação de compra na data de compra (0.3.0) | `skipped` com `MANUAL_QUOTE_PRESERVED` | terminal | Mês ignorado; reavaliar só pelo botão manual |
+| Qualquer outra cotação na data da cotação FIPE (0.3.0) | `imported` | — | O mês conta como registrado; nada é pedido nem gravado |
 | Falha em `alternativeAssets`, `quotes` ou `storage` | `HOST_API_ERROR` | retentável | Nenhuma gravação; nova tentativa |
 
-O 402 do endpoint de histórico não faz parte do fluxo normal da primeira versão, porque a importação de histórico ficou adiada. O 401 não é esperado sem token, e nenhuma autenticação é adicionada para tratá-lo.
+O 402 aparece no endpoint de preço a partir do terceiro mês atrás (revisão 0.3.0): no preenchimento dos meses anteriores é uma recusa silenciosa; no mês selecionado é `UNEXPECTED_STATUS`. O 401 não é esperado sem token, e nenhuma autenticação é adicionada para tratá-lo.
 
 ## 5. Etapas de implementação
 
@@ -459,21 +467,25 @@ As três condições estão fechadas: a 1 pela fase 0 concluída em 2026-12-20, 
 | Resposta inválida, ausente ou inconsistente | `error-404-html-post-with-empty-form.html`, JSON sem `price`, preço sem parse, campo numérico onde se espera texto | `BAD_RESPONSE` |
 | Datas | Tabela da seção 4.3 | `quoteDate` conforme cada linha |
 | Cotação | Caso base | Todos os campos preenchidos; `id` determinístico; `timestamp` ao meio-dia UTC; `volume: 0`; `currency: BRL` |
-| Proveniência | Construir e ler as `notes` | `ref`, `fipe` e `yearId` recuperados; `notes` de terceiro não casam com o marcador |
-| Classificação de cotações | Histórico sintético no formato do host | `none`, `ours` ou `foreign`; importada para a competência quando o marcador traz a `ref` |
+| Cotação sem nota (0.3.0) | Caso base | `notes: null` |
+| Janela de meses anteriores (0.3.0) | `references.json` completa | Dois meses do calendário antes do selecionado, do mais recente para o mais antigo; atravessa o ano; mês ausente ou listado sob dois códigos rende nada |
+| Classificação de cotações | Histórico sintético no formato do host | `none`, `purchase` (valor de compra na data de compra) ou `existing`; o mês é `imported` quando há qualquer cotação na data (0.3.0) |
 | Guarda móvel | Estado concluído há 23 h 59 min e há 24 h 01 min | Pula no primeiro; executa no segundo, independentemente do dia de calendário |
 
 ### 6.2 Sincronização
 
 | Teste | Montagem | Esperado |
 | --- | --- | --- |
-| Registro de um mês ausente | Veículo com data de compra antiga; referência `340`; preço de dezembro; histórico vazio | Uma chamada a `updateQuote` com `timestamp` `2026-12-01T12:00:00.000Z` e `ref=2026-12` nas `notes` |
+| Registro de um mês ausente | Veículo com data de compra antiga; referência `340`; preço de dezembro; histórico vazio | Uma chamada a `updateQuote` com `timestamp` `2026-12-01T12:00:00.000Z` e `notes: null` (0.3.0) |
 | Preço pedido pela referência explícita | Qualquer sincronização que consulta preço | URL termina em `?reference=340` |
 | Reexecução sem duplicação | Rodar de novo com o botão manual | Nenhuma gravação; resultado `imported` |
-| Preservação de avaliação manual de terceiro | Histórico com cotação `MANUAL` sem marcador na `quoteDate` | Nenhuma chamada de preço e nenhuma gravação; `skipped` com `MANUAL_QUOTE_PRESERVED`; a verificação conta como concluída |
+| Avaliação de compra na data de compra | Ativo comprado no meio do mês com preço de compra; cotação com esse valor na data de compra | Nenhuma chamada de preço e nenhuma gravação; `skipped` com `MANUAL_QUOTE_PRESERVED`; a verificação conta como concluída |
+| Qualquer outra cotação na data (0.3.0) | Histórico com cotação de terceiro no dia 1º | Nenhuma chamada de preço e nenhuma gravação; resultado `imported` |
+| Preenchimento dos meses anteriores (0.3.0) | Veículo comprado há anos; preços das referências 340, 339 e 338 | Três gravações: 2026-12-01, 2026-11-01 e 2026-10-01; mês já registrado não é pedido de novo; nada antes da compra; a compra no meio do mês data a cotação no dia da compra |
+| Recusa em mês anterior (0.3.0) | 402, preço de outro mês ou host recusando a gravação no mês anterior | O mês selecionado fica gravado; o veículo termina sem erro; um 429 encerra a execução com `rateLimitUntil` |
 | Mês ignorado não é reavaliado | Novo gatilho automático com a mesma referência | Veículo pulado sem chamada de host ou de rede |
 | Reavaliação pelo botão manual | Conflito removido, depois conflito mantido | Removido: grava e limpa `skipped`; mantido: nenhuma gravação e `skipped` preservado |
-| Identificação de cotação FIPE já importada | Histórico com marcador `ref=2026-12` | Nenhuma chamada de preço |
+| Identificação de cotação FIPE já importada | Histórico com cotação no dia 1º, com ou sem nota | Nenhuma chamada de preço |
 | Prevenção de cotação anterior à compra | Compra no meio do mês de referência | `quoteDate` igual à data de compra |
 | Ativo sem data de compra | `purchaseDate: null` | Nenhuma chamada de preço; `MISSING_PURCHASE_DATE`; o gatilho automático seguinte pula o veículo e o manual tenta de novo |
 | Falha de um veículo sem bloquear os demais | Preço 404 para o veículo A e 200 para o B | B gravado; A com `PRICE_NOT_FOUND` |
@@ -495,7 +507,10 @@ As três condições estão fechadas: a 1 pela fase 0 concluída em 2026-12-20, 
 | Identidade (tipo, código FIPE, `yearId`) com validação pela opção de `/years` | `fipeCode + modelYear` é ambíguo; o mapeamento de sufixo para combustível não foi confirmado para todas as entradas | Investigação 5 **[testado]** |
 | Referência vigente pelo mês mais recente, com conferência contra `referenceMonth` | Os códigos têm lacunas e a lista não é cronológica; `/references` e o preço vêm de caches distintos | Investigação 3.1 e 6 **[testado]** |
 | Preço sempre pedido com `?reference={code}` | Fluxo determinístico: não depende do significado de "último preço disponível" no endpoint sem parâmetro; objeto de cache próprio por query string leva a primeira chamada do mês à origem; o custo é uma consulta por veículo por mês | Investigação 3.3 e 6.2 **[testado]** |
-| Proveniência `wealthfolio-fipe ref=YYYY-MM` nas `notes` e `id` determinístico | Distinguir a cotação do addon de avaliações nativas, que também são `MANUAL`; id arbitrário pode fazer o host apagar outra cotação | Investigação 1.2 **[código upstream]** |
+| `id` determinístico; sem `notes` desde a 0.3.0 | Id arbitrário pode fazer o host apagar outra cotação. A proveniência nas `notes` existia para distinguir a cotação do addon de avaliações nativas; o usuário pediu sem nota, e o mês passou a contar como registrado pela cotação na data | Investigação 1.2 **[código upstream]**; seção 10 **[decisão do usuário]** |
+| Mês contado como registrado por qualquer cotação na data; só a avaliação de compra vira mês ignorado | O host não guarda autor de cotação; nunca sobrescrever é o que importa, e a avaliação de compra é o único caso que merece explicação | Seção 10 **[decisão do usuário]** |
+| Preencher os dois meses anteriores em cada verificação | A FipeAPI gratuita entrega só esses três meses; um mês perdido sem abrir o app deixava de existir para sempre | Seção 10 **[testado em 2026-12-20]** |
+| Ícone `car` na barra lateral | Nome da lista fixa do SDK; sem ícone o host desenha o neutro | Seção 10 **[código upstream]** |
 | Conflito com avaliação manual vira mês ignorado, registrado em estado | Sem registro, o addon repetiria a mesma tentativa todos os dias; não é falha transitória | Seção 4.4 **[decisão]** |
 | Override manual temporário | Simples, sem gestão de fontes, e compatível com a regra do host de que vale a cotação mais recente | Investigação 1.1 e 6.4 **[código upstream]**, seção 4.4 **[decisão]** |
 | Guarda móvel de 24 horas desde a última verificação concluída; 30 minutos após erro transitório; 429 pelo cabeçalho, inclusive no botão manual | Uma tentativa falhada não pode bloquear a próxima válida; dia de calendário UTC poderia permitir duas verificações no mesmo dia local no Brasil | Seção 4.2 **[decisão]** |
@@ -511,9 +526,9 @@ Alternativas adiadas, com o levantamento preservado na investigação:
 | Alternativa | Por que ficou fora da primeira versão | O que já está apurado |
 | --- | --- | --- |
 | Provedor oficial da FIPE (`veiculos.fipe.org.br`) | Sem contrato público de API, pode mudar sem aviso, e a própria FIPE declara que não oferece serviço de API. Não entra em `allowedHosts` nem em fallback automático | Rotas, parâmetros, payloads e limitações: investigação 2, 3.7 e `docs/samples/fipe-official/` **[testado]** |
-| Importação de histórico | Profundidade não garantida (3 meses no plano gratuito) e risco de distorcer o patrimônio anterior à compra. A série mensal se constrói com as cotações do addon | Endpoint, formato e 402: investigação 2.1 e 3.4 **[testado]** |
+| Importação de histórico até a data de compra | Sem plano pago a API só entrega os dois meses anteriores ao vigente (o Premium, um ano); desde a 0.3.0 esses dois meses são preenchidos a cada verificação, e o que faltar antes fica faltando | Endpoint, formato e 402: investigação 2.1 e 3.4 **[testado]** |
 | Motocicletas e caminhões | O fluxo é idêntico, mas o código FIPE não indica o tipo e o escopo foi reduzido para carros | Caminhos de `/motorcycles` e `/trucks`: investigação 2 **[testado]** |
-| Token da FipeAPI e cofre de segredos | Desnecessário para o volume previsto; a permissão `secrets` é de alto risco | Header `X-Subscription-Token`, 401 e cache: investigação 3.6 e 4.2 **[testado]** |
+| Token da FipeAPI e cofre de segredos | Desnecessário para o volume previsto; a permissão `secrets` é de alto risco; só um token Premium levaria a história a um ano | Header `X-Subscription-Token`, 401 e cache: investigação 3.6 e 4.2 **[testado]** |
 | Gatilho por `events.market.onSyncComplete` | Só ajuda sessões abertas por muitos dias e exige permissão extra | Disponibilidade: investigação 4 **[código upstream]** |
 | Proxy ou API própria, banco de dados próprio | Infraestrutura sem ganho para uma fonte única; os termos da FipeAPI restringem redistribuição de acesso | Investigação 1.4 **[testado, termos]** |
 
@@ -521,8 +536,9 @@ Alternativas adiadas, com o levantamento preservado na investigação:
 
 - **Dependência da FipeAPI.** Serviço de terceiro, com camada de dados proprietária, cotas e planos que já mudaram uma vez; os termos proíbem scraping massivo e redistribuição de acesso. A primeira versão não tem fonte alternativa.
 - **Cache da CDN.** `/references` e o preço vêm de objetos distintos e podem divergir na virada de mês; enquanto divergirem o addon não grava e mostra "referência inconsistente". Pedir o preço pelo código da referência reduz, mas não elimina, a espera.
-- **Execução oportunista.** Sem agendamento, um mês só é registrado quando o app é aberto depois da publicação da tabela; meses inteiros sem abrir o app ficam sem cotação, porque a importação de histórico foi adiada. Se a prova de conceito derrubar a ativação *pinned*, a atualização passa a depender de o usuário abrir a página do addon.
+- **Execução oportunista.** Sem agendamento, um mês só é registrado quando o app é aberto depois da publicação da tabela; ficam sem cotação os meses de um período de mais de dois meses sem abrir o app, porque a API gratuita só entrega os dois meses anteriores ao vigente (a 0.3.0 preenche esses dois a cada verificação). Se a prova de conceito derrubar a ativação *pinned*, a atualização passa a depender de o usuário abrir a página do addon.
 - **Desabilitar o addon não para runtimes em outras abas.** No modo web, o toggle recarrega os addons só na aba onde foi clicado; a página do addon aberta em outra aba continua executando e gravando até ser recarregada (observado na prova de conceito). O addon não tem como perceber isso de dentro do sandbox, então uma sincronização em andamento em outra aba pode terminar depois de o usuário desabilitar o addon.
+- **A 0.3.0 não foi exercitada em instância real.** A cotação sem nota, o mês contado pela data, o preenchimento dos dois meses anteriores e o ícone têm testes de unidade e verificação de tipos, mas o container descartável foi removido antes dessa revisão; o comportamento do host com essas mudanças é o mesmo que a fase 5 validou para a 0.2.x (mesmas chamadas, mesmo formato de cotação, só sem `notes`).
 - **Compatibilidade do SDK.** `minWealthfolioVersion` 3.14.0 impede a instalação em hosts anteriores à release de 2026-12-19; o caminho *pinned* sem `contributes` é documentado, mas o template oficial só cobre o caminho *lazy*.
 - **Execução validada só no host web e no Chrome.** As fases 5 e 6 (2026-12-20) confirmaram na instância descartável o upsert e o id de `quotes.update`, o formato de `getHistory` e dos ativos alternativos, o recálculo do patrimônio, a aprovação de hosts e a carga do addon; o aplicativo desktop, outros navegadores e várias abas abertas seguem sem exercício.
 - **Base FIPE.** Preço médio de mercado, não o preço do carro; ambiguidade de combustível, buracos de anos-modelo e entrada zero km exigem a validação de identidade; uma renumeração pela FIPE faria o addon parar de gravar em vez de gravar errado.
@@ -531,6 +547,19 @@ Alternativas adiadas, com o levantamento preservado na investigação:
 ## 9. Questões abertas
 
 1. **Container descartável removido.** `wf-fipe-poc` e o volume `wf-fipe-poc-data-5` foram removidos em 2026-12-20, a pedido do usuário, depois das fases 5 e 6. Para recriar: `docker run -d --name wf-fipe-poc --env-file /home/danilo/code/wealthfolio-fipe/.wf-fipe-poc.env -p 127.0.0.1:8098:8088 -v wf-fipe-poc-data-5:/data ghcr.io/wealthfolio/wealthfolio:3.14.0` (o arquivo `.wf-fipe-poc.env` continua no diretório do projeto, fora do git); a instância nasce vazia, sem perfil, extensão ou veículos, e o comando depende de autorização do usuário.
-2. **Fases 1 a 6 concluídas (2026-12-20):** regras puras, adaptadores, executor e página implementados (128 testes, `tsc --noEmit` e `vite build` verdes) e validados na instância descartável; versão 0.2.2. A próxima etapa é a fase 7 (empacotamento e README) e a instalação na instância pessoal do usuário, feita por ele.
+2. **Fases 1 a 7 concluídas (2026-12-20):** regras puras, adaptadores, executor e página implementados e validados na instância descartável; a 0.2.2 foi instalada pelo usuário na instância pessoal e, segundo ele, o valor atual do veículo foi atualizado pela extensão na primeira verificação. **[relatado pelo usuário]**
+3. **Versão 0.3.0 pendente de validação em instância real:** as mudanças da seção 10 têm 143 testes de unidade e `tsc --noEmit` verdes, mas o container descartável já não existe. O caminho é o usuário instalar o zip na instância pessoal e relatar; a alternativa é recriar a instância descartável (item 1) para validar antes.
 
 As demais questões da revisão anterior estão fechadas na seção 7: identidade do addon, convenções, guarda móvel de 24 horas, espera de 30 minutos, 429 também para o botão manual e referência explícita.
+
+## 10. Revisão de 2026-12-20 (versão 0.3.0): sem nota, mês contado pela data e janela gratuita
+
+Depois de instalar a 0.2.2 na instância pessoal, o usuário pediu três ajustes. As decisões abaixo substituem o que dizem a seção 3.3 (proveniência), os passos 7.3 e 7.5 da seção 4.2, a seção 4.4, a linha de avaliação manual da tabela de 4.5, as linhas de proveniência, de classificação e de preservação das tabelas de 6.1 e 6.2 e as linhas correspondentes da seção 7; cada uma dessas passagens traz um aviso.
+
+**Sem nota, sem marcador.** A cotação sai com `notes: null`. O host não guarda o autor de cotação nenhuma (tudo é `MANUAL`, e o id de toda cotação `MANUAL` é regenerado para `{assetId}_{data}_MANUAL`, como a fase 5 mostrou), então o addon não distingue a própria cotação de uma avaliação digitada pelo usuário, e não precisa: **um mês de referência conta como registrado quando o ativo já tem qualquer cotação na data em que a cotação dele cairia** (o dia 1º, ou a data de compra, se posterior). O addon só grava quando não há nada naquele dia, e nunca sobrescreve. A única cotação que o addon ainda nomeia é a **avaliação de compra**: na data de compra, uma cotação com valor igual ao preço de compra é a que o host grava ao cadastrar o ativo, e é o caso que merece explicação, porque o mês de uma compra depois do dia 1º fica sem cotação FIPE. Esse caso continua virando `skipped` com `MANUAL_QUOTE_PRESERVED`, agora com o texto "{{month}} não recebe cotação FIPE: o valor de compra datado em {{date}} continua valendo para esse mês". O caso `QUOTE_DATE_COLLISION` deixou de existir, porque dependia do marcador. Consequências aceitas: uma avaliação do usuário datada exatamente no dia 1º de um mês, ou na data de compra, faz aquele mês contar como registrado, e a FIPE só volta no mês seguinte; uma nota gravada pelas versões 0.2.x continua como está, porque o usuário preferiu não reescrever cotações antigas; uma data de compra no futuro (dado inválido) não grava nada, em vez de gravar cotação com data futura. **[decisão do usuário]** A alternativa "sobrescrever sempre" foi recusada: regravaria a cada verificação (cerca de 1 pedido por veículo por dia com o app aberto) e substituiria o valor de compra na data da compra. Um marcador na descrição do ativo é impossível: `alternativeAssets` é somente leitura no SDK 3.14.0 ("Read-only: creating/editing these is only available in the Wealthfolio UI"). **[código upstream]**
+
+**Preenchimento da janela gratuita.** A FipeAPI sem token entrega o preço da referência vigente e das **duas anteriores**; três meses atrás responde 402 ("apenas assinantes pagos podem acessar o histórico de preços estendido"). **[testado em 2026-12-20, com `004278-1` `2006-1`: 340, 339 e 338 com 200; 337, 174, 59, 110 e 71 com 402]** A documentação confirma: sem token e com token gratuito a história cobre os últimos 3 meses; o plano Premium cobre 1 ano. Por isso importar o histórico até a data de compra não é possível sem plano pago, e nem o Premium vai além de um ano. O que a 0.3.0 faz: em cada verificação, depois do mês selecionado, o addon preenche os meses anteriores da janela que estiverem vazios, do mais recente para o mais antigo, até a data de compra e com as mesmas regras de data e de preservação. As referências vêm de `selectEarlierReferences`: cada mês é procurado **pelo mês do calendário** em `/references`, nunca pela posição na lista, que tem lacunas e códigos fora de ordem; um mês ausente da lista, ou listado sob dois códigos, não rende nada. O preenchimento é melhor esforço: uma recusa (402, 404), um preço de outro mês ou uma falha do host ao gravar encerram o preenchimento daquele veículo naquela execução sem falhar o veículo, e a falha do host vai para o log; só o limite de requisições encerra a execução inteira, porque todo outro pedido bateria no mesmo limite. Um mês que falhe volta a ser pedido na execução seguinte: no máximo 1 pedido por dia por veículo, por no máximo dois meses, até sair da janela. O estado não ganhou campo, porque um mês preenchido é reconhecido pela cotação na data. Numa associação nova, um veículo comprado há mais de dois meses custa 1 pedido de `/references` e 3 de preço; a partir daí, 1 pedido por mês.
+
+**Ícone.** O item de sidebar usa `icon: 'car'`, um dos nomes fixos de ícones Phosphor duotone que o SDK aceita; a barra lateral é cromo do host e o addon não pode enviar o próprio ícone. Sem nome, o host desenhava um ícone neutro. **[código upstream]**
+
+Validação: 143 testes de unidade, `tsc --noEmit` e `vite build` verdes; os ramos novos do executor e da seleção da janela foram provados por mutação (seis mutantes, todos mortos). A 0.3.0 **não foi exercitada em instância real**: o container descartável foi removido antes desta revisão. Os commits são `39bf285` (mês contado pela data), `0f23bc0` (sem nota), `1f87fde` (meses anteriores) e `c183457` (ícone).

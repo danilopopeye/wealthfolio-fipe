@@ -17,6 +17,7 @@ Nenhum arquivo de implementação foi criado, nenhum addon existente foi modific
 - **A referência mensal não é o maior código.** A lista de `/references` tem códigos com lacunas e fora de ordem cronológica; a referência vigente é a de mês mais recente, e o preço só é gravado quando o `referenceMonth` da resposta coincide com ela.
 - **A data da cotação não pode ser anterior à compra.** O patrimônio líquido não corta pela data de compra, e `quotes.update` sobrescreve a avaliação manual que existir na mesma data. A regra é `quoteDate = max(referenceDate, purchaseDate)` com conferência do histórico antes de gravar.
 - **FipeAPI atende ao caso de uso.** Respostas JSON com status HTTP corretos, sem token (500 requisições por dia, contando só as que não vêm do cache da CDN). Não é serviço oficial da FIPE.
+- **Sem token, a FipeAPI só precifica o mês vigente e os dois anteriores.** Do terceiro mês para trás o endpoint de preço responde 402; o histórico até a compra exige plano pago e, nem assim, passa de um ano. **[testado, 2026-12-20]**
 - **O site oficial da FIPE também responde** a um POST simples sem token e devolve os mesmos valores, mas é uma API interna sem contrato, os erros chegam como HTTP 200 e a FIPE declara que não oferece API. Fica registrado como alternativa futura.
 - **Não há agendamento no Addon SDK**, e o host descarta o addon se `enable()` não resolver em 10 segundos. A atualização é oportunista: no arranque do app, ao abrir a página do addon e por botão.
 
@@ -70,7 +71,7 @@ O sandbox tem CSP sem acesso direto à rede; toda saída passa pelo broker.
 | Alternativa | Como funciona | Complexidade | Confiabilidade | Dependências e limites | Situação |
 | --- | --- | --- | --- | --- | --- |
 | A. Só o valor mais recente | `GET /references` e `GET /cars/{fipeCode}/years/{yearId}` uma vez por mês | Baixa: dois endpoints, funções puras | Alta: JSON, status HTTP reais, cache de CDN, contrato documentado | FipeAPI, 500 req/dia sem token (irrelevante nesse volume) | **Adotada na primeira versão** |
-| B. Importar o histórico da FipeAPI | `GET .../history` uma vez por veículo | Baixa: um endpoint a mais | Média: a profundidade varia (3 meses no gratuito, observado também 12 numa resposta de cache) | Mesma dependência de A; sem garantia de profundidade | **Adiada**: a série mensal se constrói com as cotações do addon |
+| B. Importar o histórico da FipeAPI | `GET .../history` uma vez por veículo | Baixa: um endpoint a mais | Média: a profundidade varia (3 meses no gratuito, observado também 12 numa resposta de cache) | Mesma dependência de A; sem garantia de profundidade | **Parcialmente adotada na 0.3.0**: sem token, `?reference=` no endpoint de preço atende o mês vigente e os dois anteriores, e o terceiro já responde 402 **[testado em 2026-12-20]**, então cada verificação preenche esses dois meses; a história até a compra continua adiada, e nem o plano Premium passa de um ano (plano, seção 10) |
 | C. Endpoints internos do site oficial | `POST veiculos.fipe.org.br/api/veiculos/ConsultarValorComTodosParametros` | Média: outro formato (PascalCase, formulário), erros sem status | Média: sem contrato nem versionamento, atrás da Cloudflare | Nenhum limite publicado; a FIPE declara que não oferece API e proíbe download em massa; risco de bloqueio | **Adiada**: sem contrato público, pode mudar sem aviso |
 | D. Custom provider apontando para a FipeAPI | Fonte JSON em Settings → Market Data com `pricePath: $.price` e `locale: pt` | Baixa configuração, sem addon | Alta para o preço, baixa para a semântica | A cotação fica datada no momento do sync (linhas diárias), não no mês de referência; exige ativo de renda variável em conta | **Descartada**: data e representação erradas |
 | E. API própria como proxy da FIPE | `wealthfolio-brazil-api` servindo o custom provider | Alta: mais um serviço | Média | Mesmo defeito de data de D; os termos da FipeAPI proíbem redistribuir o acesso sem autorização escrita | **Descartada** |
@@ -125,7 +126,8 @@ Base da FipeAPI: `https://fipe.parallelum.com.br/api/v2`. Todas as chamadas fora
 | `GET /references` | 200 | Sim: referência vigente | `fipe/references.json` |
 | `GET /cars/{fipeCode}/years` | 200, 404 | Sim: resolver o `yearId` na associação | `fipe/cars-004278-1-years.json`, `fipe/cars-005078-4-years.json`, `fipe/error-404-code-not-found.json` |
 | `GET /cars/{fipeCode}/years/{yearId}` | 200, 404 | Sim: preço do mês vigente | `fipe/cars-004278-1-years-2006-1.json`, `fipe/error-404-year-not-found.json` |
-| `GET /cars/{fipeCode}/years/{yearId}?reference={code}` | 200, 400 | Sim: preço pedido pelo código da referência selecionada | `fipe/cars-004278-1-years-2006-1-reference-339.json`, `fipe/cars-005078-4-years-1999-1-reference-340.json`, `fipe/error-400-invalid-reference.json` |
+| `GET /cars/{fipeCode}/years/{yearId}?reference={code}` | 200, 400 | Sim: preço pedido pelo código da referência selecionada | `fipe/cars-004278-1-years-2006-1-reference-339.json`, `fipe/cars-005078-4-years-1999-1-reference-340.json`, `fipe/cars-004278-1-years-2006-1-reference-338.json`, `fipe/error-400-invalid-reference.json` |
+| `GET /cars/{fipeCode}/years/{yearId}?reference={código de três meses atrás ou mais}` | 402 | Não: só assinantes | `fipe/error-402-extended-history.json` (mesmo corpo) |
 | `GET /cars/{fipeCode}/years/{yearId}/history` | 200, 402 | Não (histórico adiado) | `fipe/cars-004278-1-years-2005-1-history.json`, `fipe/error-402-extended-history.json` |
 | `GET /motorcycles/{fipeCode}/years` e `.../years/{yearId}` | 200 | Não (tipos adiados) | `fipe/motorcycles-811147-2-years.json`, `fipe/motorcycles-brands-80-models-8071-years-2018-5.json` |
 | `GET /cars/brands`, `/cars/brands/{brand}/models`, `/cars/brands/{brand}/models/{model}/years`, `.../years/{yearId}` | 200 | Não: só para achar amostras | `fipe/cars-brands-21-models-505-years.json`, `fipe/cars-brands-59-models-5586-years-2014-3.json` |
@@ -144,7 +146,7 @@ A página de referência da API (`https://fipe.api.br/docs/api`) é um visualiza
 | 200 | objeto ou lista JSON | sucesso |
 | 400 | `{"error":"referência inválida"}` | `reference` desconhecido (testado com 99999) |
 | 401 | `{"error":"token de assinatura inválido. Você pode obter um token gratuito em: https://fipe.api.br"}` | `X-Subscription-Token` inválido, só quando a resposta não vem do cache |
-| 402 | `{"error":"apenas assinantes pagos podem acessar o histórico de preços estendido. ..."}` | `?reference=` no endpoint de histórico; status não documentado; fora do fluxo da primeira versão |
+| 402 | `{"error":"apenas assinantes pagos podem acessar o histórico de preços estendido. ..."}` | `?reference=` no endpoint de histórico; em 2026-12-20 observado também no endpoint de preço, sem token, do terceiro mês atrás para trás (337, 174, 59, 110 e 71 com 402, contra 340, 339 e 338 com 200); status não documentado |
 | 404 | `{"error":"veículo não encontrado para a referência informada"}` | ano, combustível ou `yearId` inexistente sob um código válido |
 | 404 | `{"error":"recurso não encontrado para a referência informada"}` | código FIPE desconhecido ou malformado, tipo de veículo errado |
 | 404 | `{"error":"Not Found"}` | rota inexistente |
@@ -188,7 +190,7 @@ GET https://fipe.parallelum.com.br/api/v2/cars/004278-1/years/2006-1
 
 Campos retornados: `vehicleType` (1 carro, 2 moto), `price` (texto formatado em pt-BR, com espaço ASCII simples entre `R$` e o número), `brand`, `model`, `modelYear` (número; `32000` para zero km), `fuel` (rótulo: Gasolina, Álcool, Diesel, Híbrido, Flex observados), `codeFipe`, `referenceMonth` ("mês de ano", em português), `fuelAcronym`. Não há campo de data, moeda nem código da referência na resposta de preço.
 
-Com `?reference=339` o mesmo `yearId` devolve `"price":"R$ 17.322,00"` e `"referenceMonth":"novembro de 2026"`, o que confirma que o identificador é estável entre referências. Com `?reference=340` (a referência vigente) a resposta é a do mês corrente, e a primeira chamada foi `MISS` na CDN enquanto a repetição foi `HIT`: cada query string é um objeto de cache próprio. **[testado]**
+Com `?reference=339` o mesmo `yearId` devolve `"price":"R$ 17.322,00"` e `"referenceMonth":"novembro de 2026"`, o que confirma que o identificador é estável entre referências. Com `?reference=338` (outubro de 2026) devolve `"price":"R$ 17.480,00"` e `"referenceMonth":"outubro de 2026"`; com `?reference=337`, e com 174 (janeiro/2015), 59 (janeiro/2010), 110 (janeiro/2005) e 71 (julho/2001), responde 402. Sem token a janela é o mês vigente e os dois anteriores; a documentação lista os últimos 3 meses para o plano gratuito e para o token gratuito, e 1 ano para o Premium. **[testado, 2026-12-20]** Com `?reference=340` (a referência vigente) a resposta é a do mês corrente, e a primeira chamada foi `MISS` na CDN enquanto a repetição foi `HIT`: cada query string é um objeto de cache próprio. **[testado]**
 
 ### 3.4 Histórico
 
@@ -440,7 +442,7 @@ Pedir o preço com `?reference={code da referência selecionada}` reduz a chance
 
 ### 6.4 Data de compra
 
-Como o patrimônio líquido não corta pela data de compra (seção 1.1), uma cotação FIPE datada antes dela inflaria o patrimônio passado. A regra é `quoteDate = max(referenceDate, purchaseDate)`, preservando a referência original nas `notes`. **[decisão]**
+Como o patrimônio líquido não corta pela data de compra (seção 1.1), uma cotação FIPE datada antes dela inflaria o patrimônio passado. A regra é `quoteDate = max(referenceDate, purchaseDate)`, preservando a referência original nas `notes` (as versões 0.2.x; a 0.3.0 não grava `notes`, plano seção 10). **[decisão]**
 
 Efeito colateral verificado no código do host: quando a compra acontece no meio do mês, `quoteDate` cai na própria data de compra, onde a interface já gravou a cotação de compra (se preço e data foram informados). Um `quotes.update` nesse dia sobrescreveria essa cotação (seção 1.2), por isso ela precisa ser detectada em `getHistory` e preservada; o mês da compra fica valendo pela cotação de compra e pela cotação inicial de valor digitada pelo usuário, e a primeira cotação FIPE é a do primeiro mês de referência que começa depois da compra. Sem data de compra, nada é gravado até o usuário incluí-la na folha de detalhes do ativo. **[código upstream, decisão]**
 
