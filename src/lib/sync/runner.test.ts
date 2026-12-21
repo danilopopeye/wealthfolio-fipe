@@ -63,8 +63,9 @@ const quote = (timestamp: string, notes: string | null = null): Quote => ({
   notes,
 });
 
-const ours = (timestamp: string, ref = '2026-12'): Quote =>
-  quote(timestamp, `wealthfolio-fipe ref=${ref} fipe=004278-1 year=2006-1 · consultado em 2026-12-01T12:00:00.000Z`);
+/** A vehicle bought in the middle of December with a purchase price, as the quick add form registers it. */
+const boughtInDecember = (id: string): AlternativeAssetHolding =>
+  asset(id, { purchaseDate: '2026-12-15', purchasePrice: '1' });
 
 const references = () => ({ status: 200, headers: {}, body: sample('references.json') });
 const corsaPrice = () => ({ status: 200, headers: {}, body: sample('cars-004278-1-years-2006-1.json') });
@@ -150,11 +151,29 @@ describe('createSyncRunner', () => {
     });
   });
 
-  it('preserves a valuation of the user or the host that sits on the quote date', async () => {
+  it('takes the month as recorded when any quote sits on its date, and asks for no price', async () => {
     const h = harness();
     h.configure([corsa]);
     h.host.assets = [asset('asset-1')];
-    h.host.history.set('asset-1', [quote('2026-12-01T12:00:00.000Z', 'Purchase price')]);
+    h.host.history.set('asset-1', [quote('2026-12-01T12:00:00.000Z', 'Manual valuation')]);
+    h.request.enqueue(references());
+
+    const outcome = await h.runner.run({ kind: 'manual' });
+
+    expect(h.request.urls).toEqual([REFERENCES_URL]);
+    expect(h.host.quoteUpdates).toEqual([]);
+    expect(outcome).toMatchObject({
+      status: 'ran',
+      result: { ok: true, outcomes: [{ assetId: 'asset-1', status: 'imported' }] },
+    });
+    expect(h.state().vehicles['asset-1']).toEqual({ lastSyncedAt: iso(NOW), lastError: null, skipped: null });
+  });
+
+  it('leaves the month to the purchase valuation the host recorded on the purchase day', async () => {
+    const h = harness();
+    h.configure([corsa]);
+    h.host.assets = [boughtInDecember('asset-1')];
+    h.host.history.set('asset-1', [quote('2026-12-15T12:00:00.000Z')]);
     h.request.enqueue(references());
 
     const outcome = await h.runner.run({ kind: 'manual' });
@@ -165,7 +184,7 @@ describe('createSyncRunner', () => {
       status: 'ran',
       result: {
         ok: true,
-        outcomes: [{ assetId: 'asset-1', status: 'skipped', reason: 'MANUAL_QUOTE_PRESERVED', quoteDate: '2026-12-01' }],
+        outcomes: [{ assetId: 'asset-1', status: 'skipped', reason: 'MANUAL_QUOTE_PRESERVED', quoteDate: '2026-12-15' }],
       },
     });
     expect(h.state()).toMatchObject({
@@ -173,7 +192,7 @@ describe('createSyncRunner', () => {
       vehicles: {
         'asset-1': {
           lastError: null,
-          skipped: { referenceKey: '2026-12', reason: 'MANUAL_QUOTE_PRESERVED', quoteDate: '2026-12-01' },
+          skipped: { referenceKey: '2026-12', reason: 'MANUAL_QUOTE_PRESERVED', quoteDate: '2026-12-15' },
         },
       },
     });
@@ -182,8 +201,8 @@ describe('createSyncRunner', () => {
   it('does not look at a skipped month again on an automatic trigger', async () => {
     const h = harness();
     h.configure([corsa]);
-    h.host.assets = [asset('asset-1')];
-    h.host.history.set('asset-1', [quote('2026-12-01T12:00:00.000Z', 'Purchase price')]);
+    h.host.assets = [boughtInDecember('asset-1')];
+    h.host.history.set('asset-1', [quote('2026-12-15T12:00:00.000Z')]);
     h.request.enqueue(references()).enqueue(references());
     await h.runner.run({ kind: 'manual' });
 
@@ -195,11 +214,11 @@ describe('createSyncRunner', () => {
     expect(h.host.historyReads).toEqual(['asset-1']);
   });
 
-  it('re-evaluates a skipped month on the button, and writes once the conflict is gone', async () => {
+  it('re-evaluates a skipped month on the button, and writes once the purchase valuation is gone', async () => {
     const h = harness();
     h.configure([corsa]);
-    h.host.assets = [asset('asset-1')];
-    h.host.history.set('asset-1', [quote('2026-12-01T12:00:00.000Z', 'Purchase price')]);
+    h.host.assets = [boughtInDecember('asset-1')];
+    h.host.history.set('asset-1', [quote('2026-12-15T12:00:00.000Z')]);
     h.request.enqueue(references()).enqueue(references()).enqueue(references()).enqueue(corsaPrice());
     await h.runner.run({ kind: 'manual' });
 

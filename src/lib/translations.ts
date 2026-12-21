@@ -77,9 +77,7 @@ const en: AddonTranslationBundle = {
   },
   skipped: {
     MANUAL_QUOTE_PRESERVED:
-      '{{month}} was not recorded: a valuation of yours is already dated {{date}}, and it stays as the current value. Update to re-evaluate.',
-    QUOTE_DATE_COLLISION:
-      '{{month}} was not recorded: a FIPE quote of another month is already dated {{date}}. Update to re-evaluate.',
+      '{{month}} gets no FIPE quote: the purchase valuation dated {{date}} stays as the value of that month. Update to re-evaluate.',
   },
   notes: {
     title: 'How valuations work',
@@ -159,9 +157,7 @@ const pt: AddonTranslationBundle = {
   },
   skipped: {
     MANUAL_QUOTE_PRESERVED:
-      '{{month}} não foi registrado: já existe uma avaliação sua em {{date}}, e ela continua como valor vigente. Clique em Atualizar para reavaliar.',
-    QUOTE_DATE_COLLISION:
-      '{{month}} não foi registrado: uma cotação FIPE de outro mês já está em {{date}}. Clique em Atualizar para reavaliar.',
+      '{{month}} não recebe cotação FIPE: o valor de compra datado em {{date}} continua valendo para esse mês. Clique em Atualizar para reavaliar.',
   },
   notes: {
     title: 'Como as avaliações funcionam',

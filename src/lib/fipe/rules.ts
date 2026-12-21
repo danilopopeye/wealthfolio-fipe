@@ -333,23 +333,35 @@ export function buildQuote(input: { assetId: string; valuation: VehicleValuation
   };
 }
 
-/** Who owns the quote dated on a given day: nobody, this addon, or someone else. */
-export type QuoteOwnership = 'none' | 'ours' | 'foreign';
+/** What the history holds on a quote date: nothing, the purchase valuation, or a quote that is simply there. */
+export type QuoteOnDay = 'none' | 'purchase' | 'existing';
 
-const quoteDay = (quote: Quote): string => quote.timestamp.slice(0, 10);
-
-/**
- * The owner of the quote dated on `quoteDate`, by the UTC calendar day of its
- * timestamp. A foreign quote wins over ours: a valuation the user or the host
- * created is never overwritten.
- */
-export function classifyQuoteOnDay(history: Quote[], quoteDate: string): QuoteOwnership {
-  const onDay = history.filter((quote) => quoteDay(quote) === quoteDate);
-  if (onDay.some((quote) => parseAddonNotes(quote.notes) === null)) return 'foreign';
-  return onDay.length > 0 ? 'ours' : 'none';
+/** The purchase of the vehicle, as the holding carries it: the day and the price, either may be absent. */
+export interface Purchase {
+  date: string | null | undefined; // YYYY-MM-DD
+  price: string | null | undefined;
 }
 
-/** Whether a quote of this addon for that reference month is already in the history. */
-export function hasImportedReference(history: Quote[], referenceKey: string): boolean {
-  return history.some((quote) => parseAddonNotes(quote.notes)?.ref === referenceKey);
+const quoteDay = (quote: Quote): string => quote.timestamp.slice(0, 10);
+const HALF_CENT = 0.005;
+
+/**
+ * What sits on `quoteDate`, by the UTC calendar day of the timestamps. The
+ * host keeps no owner on a quote, so the addon writes over nothing it finds.
+ * It only names the purchase valuation, which the host dates on the purchase
+ * day at the purchase price, because that is the one case worth explaining:
+ * the month of a purchase made after the first day gets no FIPE quote.
+ */
+export function classifyQuoteOnDay(
+  history: Quote[],
+  quoteDate: string,
+  purchase: Purchase = { date: null, price: null },
+): QuoteOnDay {
+  const onDay = history.filter((quote) => quoteDay(quote) === quoteDate);
+  if (onDay.length === 0) return 'none';
+  const price = purchase.price?.trim() ? Number(purchase.price) : Number.NaN;
+  if (quoteDate === purchase.date?.slice(0, 10) && onDay.some((quote) => Math.abs(quote.close - price) < HALF_CENT)) {
+    return 'purchase';
+  }
+  return 'existing';
 }

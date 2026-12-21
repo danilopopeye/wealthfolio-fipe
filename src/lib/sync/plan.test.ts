@@ -1,6 +1,6 @@
 import type { AlternativeAssetHolding, Quote } from '@wealthfolio/addon-sdk';
 import { describe, expect, it } from 'bun:test';
-import type { Reference } from '../fipe/rules';
+import type { Purchase, Reference } from '../fipe/rules';
 import {
   CHECK_INTERVAL_MS,
   EMPTY_SYNC_STATE,
@@ -8,7 +8,7 @@ import {
   SOFT_RETRY_MS,
   evaluateGuard,
   isVehicleAsset,
-  planHistory,
+  planMonth,
   planVehicle,
   reduceState,
   type SyncErrorCode,
@@ -59,10 +59,6 @@ const quote = (timestamp: string, notes: string | null = null): Quote => ({
   currency: 'BRL',
   notes,
 });
-
-/** A quote of this addon, with the provenance it writes. */
-const ourQuote = (timestamp: string, ref = '2026-12'): Quote =>
-  quote(timestamp, `wealthfolio-fipe ref=${ref} fipe=004278-1 year=2006-1 · consultado em 2026-12-19T22:07:00Z`);
 
 const error = (code: SyncErrorCode) => ({ code, message: 'something went wrong', at: iso(NOW) });
 const state = (overrides: Partial<SyncState>): SyncState => ({ ...EMPTY_SYNC_STATE, ...overrides });
@@ -139,45 +135,41 @@ describe('planVehicle', () => {
   });
 });
 
-describe('planHistory', () => {
-  const plan = (history: Quote[], purchaseDate: string | null = '2020-03-10') =>
-    planHistory({ history, reference: december, purchaseDate });
+describe('planMonth', () => {
+  const november: Reference = { code: '339', year: 2026, month: 11, key: '2026-11' };
+  const boughtLongAgo: Purchase = { date: '2020-03-10', price: undefined };
+  const plan = (history: Quote[], purchase: Purchase = boughtLongAgo, reference: Reference = december) =>
+    planMonth({ history, reference, purchase });
 
   it('fetches the price for a month not recorded yet', () => {
     expect(plan([])).toEqual({ action: 'fetch_price', quoteDate: '2026-12-01' });
   });
 
-  it('does not fetch when the month is already recorded', () => {
-    expect(plan([ourQuote('2026-12-01T12:00:00.000Z')])).toEqual({ action: 'imported' });
+  it('takes the month as recorded when any quote sits on its date, whatever wrote it', () => {
+    expect(plan([quote('2026-12-01T12:00:00.000Z')])).toEqual({ action: 'imported' });
+    expect(plan([quote('2026-12-01T12:00:00.000Z', 'Manual valuation')])).toEqual({ action: 'imported' });
     // Bought in the middle of the month: the quote of that month is dated on the purchase day.
-    expect(plan([ourQuote('2026-12-15T12:00:00.000Z')])).toEqual({ action: 'imported' });
+    expect(plan([quote('2026-12-15T12:00:00.000Z')], { date: '2026-12-15', price: null })).toEqual({ action: 'imported' });
   });
 
   it('blocks when the asset has no purchase date', () => {
-    expect(plan([], null)).toEqual({ action: 'block', code: 'MISSING_PURCHASE_DATE' });
+    expect(plan([], { date: null, price: null })).toEqual({ action: 'block', code: 'MISSING_PURCHASE_DATE' });
   });
 
-  it('preserves a valuation that already sits on the quote date', () => {
-    expect(plan([quote('2026-12-01T12:00:00.000Z', 'Manual valuation')])).toEqual({
+  it('skips the month when the purchase valuation sits on the purchase day', () => {
+    // Bought on December 15th with a purchase price: the host already recorded it on that day.
+    expect(plan([quote('2026-12-15T12:00:00.000Z')], { date: '2026-12-15', price: '1' })).toEqual({
       action: 'skip_month',
-      reason: 'MANUAL_QUOTE_PRESERVED',
-      quoteDate: '2026-12-01',
+      quoteDate: '2026-12-15',
     });
-    // Bought in the middle of the month with a purchase price: the host already recorded it on the purchase day.
-    expect(
-      planHistory({ history: [quote('2026-12-15T12:00:00.000Z')], reference: december, purchaseDate: '2026-12-15' }),
-    ).toEqual({ action: 'skip_month', reason: 'MANUAL_QUOTE_PRESERVED', quoteDate: '2026-12-15' });
   });
 
-  it('skips the month when one of our quotes for another month sits on the quote date', () => {
-    // Bought on November 15th, the November quote is dated on that day; December's quote would land on the same day.
-    expect(
-      planHistory({ history: [ourQuote('2026-12-15T12:00:00.000Z', '2026-11')], reference: december, purchaseDate: '2026-12-15' }),
-    ).toEqual({ action: 'skip_month', reason: 'QUOTE_DATE_COLLISION', quoteDate: '2026-12-15' });
+  it('asks nothing for a month entirely before the purchase', () => {
+    expect(plan([], { date: '2026-12-15', price: '1' }, november)).toEqual({ action: 'before_purchase' });
   });
 
   it('dates the quote on the purchase day when the vehicle was bought inside the reference month', () => {
-    expect(plan([], '2026-12-15')).toEqual({ action: 'fetch_price', quoteDate: '2026-12-15' });
+    expect(plan([], { date: '2026-12-15', price: null })).toEqual({ action: 'fetch_price', quoteDate: '2026-12-15' });
   });
 });
 

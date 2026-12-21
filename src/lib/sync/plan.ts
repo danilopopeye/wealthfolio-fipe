@@ -2,7 +2,7 @@ import type { AlternativeAssetHolding, Quote } from '@wealthfolio/addon-sdk';
 import {
   classifyQuoteOnDay,
   computeQuoteDates,
-  hasImportedReference,
+  type Purchase,
   type Reference,
   type RuleFailureCode,
   type VehicleType,
@@ -52,7 +52,8 @@ const BLOCKING_CODES: ReadonlySet<SyncErrorCode> = new Set<SyncErrorCode>([
 /** Blocking errors need the user; the automatic triggers skip the vehicle until it is reviewed. */
 export const isBlocking = (code: SyncErrorCode): boolean => BLOCKING_CODES.has(code);
 
-export type SkippedReason = 'MANUAL_QUOTE_PRESERVED' | 'QUOTE_DATE_COLLISION';
+/** A reference month deliberately not written because the purchase valuation sits on its date. */
+export type SkippedReason = 'MANUAL_QUOTE_PRESERVED';
 
 export interface SyncError {
   code: SyncErrorCode;
@@ -154,31 +155,32 @@ export function planVehicle(input: {
   return { action: 'proceed', asset };
 }
 
-export type HistoryPlan =
-  | { action: 'imported' }
-  | { action: 'block'; code: 'MISSING_PURCHASE_DATE' }
-  | { action: 'skip_month'; reason: SkippedReason; quoteDate: string }
+export type MonthPlan =
+  | { action: 'before_purchase' } // the whole month precedes the purchase: there is nothing to record for it
+  | { action: 'imported' } // a quote already sits on the date this month's quote would take
+  | { action: 'skip_month'; quoteDate: string } // the purchase valuation sits on that date
   | { action: 'fetch_price'; quoteDate: string };
 
 /**
- * What to do for one vehicle once its quote history is known, checked before
- * any price is fetched: the month is already recorded, the purchase date is
- * missing, a quote already sits on the date the FIPE quote would take, or the
- * price is worth fetching.
+ * What to do for one reference month once the quote history is known, before
+ * any price is fetched. The quote of a month is dated on its first day, or on
+ * the purchase day when the vehicle was bought inside that month, and whatever
+ * already sits on that day stays: the addon never writes over it, and cannot
+ * tell its own quotes from valuations entered by the user.
  */
-export function planHistory(input: {
+export function planMonth(input: {
   history: Quote[];
   reference: Reference;
-  purchaseDate: string | null | undefined;
-}): HistoryPlan {
-  const { history, reference } = input;
-  if (hasImportedReference(history, reference.key)) return { action: 'imported' };
-  const dates = computeQuoteDates(reference, input.purchaseDate);
+  purchase: Purchase;
+}): MonthPlan | { action: 'block'; code: 'MISSING_PURCHASE_DATE' } {
+  const { history, reference, purchase } = input;
+  const dates = computeQuoteDates(reference, purchase.date);
   if (!dates.ok) return { action: 'block', code: 'MISSING_PURCHASE_DATE' };
-  const { quoteDate } = dates.value;
-  const ownership = classifyQuoteOnDay(history, quoteDate);
-  if (ownership === 'foreign') return { action: 'skip_month', reason: 'MANUAL_QUOTE_PRESERVED', quoteDate };
-  if (ownership === 'ours') return { action: 'skip_month', reason: 'QUOTE_DATE_COLLISION', quoteDate };
+  const { referenceDate, quoteDate } = dates.value;
+  if (quoteDate !== referenceDate && quoteDate.slice(0, 7) !== reference.key) return { action: 'before_purchase' };
+  const onDay = classifyQuoteOnDay(history, quoteDate, purchase);
+  if (onDay === 'purchase') return { action: 'skip_month', quoteDate };
+  if (onDay === 'existing') return { action: 'imported' };
   return { action: 'fetch_price', quoteDate };
 }
 

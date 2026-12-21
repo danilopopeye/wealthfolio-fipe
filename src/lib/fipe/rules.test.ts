@@ -8,7 +8,6 @@ import {
   classifyQuoteOnDay,
   computeQuoteDates,
   fuelLabelOf,
-  hasImportedReference,
   modelYearOf,
   normalizeFipeCode,
   parseAddonNotes,
@@ -450,51 +449,57 @@ const hostQuote = (overrides: Partial<Quote> & Pick<Quote, 'timestamp'>): Quote 
   ...overrides,
 });
 
-/** A quote of this addon, with the provenance it writes. */
-const ours = (timestamp: string, ref = '2026-12'): Quote =>
-  hostQuote({
-    timestamp,
-    id: `asset-1_${timestamp.slice(0, 10)}_MANUAL`,
-    notes: `wealthfolio-fipe ref=${ref} fipe=004278-1 year=2006-1 · consultado em 2026-12-19T22:07:00Z`,
-  });
-
-/** A valuation entered by the user or created by the host when the asset was added. */
-const foreign = (timestamp: string, notes: string | null = null): Quote => hostQuote({ timestamp, notes });
-
 describe('classifyQuoteOnDay', () => {
   const decemberFirst = '2026-12-01';
+  const onDay = (timestamp: string, close = 1): Quote =>
+    hostQuote({ timestamp, open: close, high: close, low: close, close, adjclose: close });
+  const boughtOnDecember15 = { date: '2026-12-15', price: '14000.00' };
 
   it('is none when no quote is dated that day', () => {
     expect(classifyQuoteOnDay([], decemberFirst)).toBe('none');
-    expect(
-      classifyQuoteOnDay([ours('2026-11-01T12:00:00.000Z', '2026-11'), foreign('2026-12-02T12:00:00.000Z')], decemberFirst),
-    ).toBe('none');
-  });
-
-  it('is ours for a quote carrying the addon marker', () => {
-    expect(classifyQuoteOnDay([ours('2026-12-01T12:00:00.000Z')], decemberFirst)).toBe('ours');
-  });
-
-  it('is foreign for a quote without the marker, even next to ours', () => {
-    expect(classifyQuoteOnDay([foreign('2026-12-01T12:00:00.000Z')], decemberFirst)).toBe('foreign');
-    expect(classifyQuoteOnDay([foreign('2026-12-01T12:00:00.000Z'), ours('2026-12-01T12:00:00.000Z')], decemberFirst)).toBe(
-      'foreign',
+    expect(classifyQuoteOnDay([onDay('2026-11-01T12:00:00.000Z'), onDay('2026-12-02T12:00:00.000Z')], decemberFirst)).toBe(
+      'none',
     );
   });
 
-  it('compares the UTC calendar day of the timestamp', () => {
-    expect(classifyQuoteOnDay([foreign('2026-12-01T23:59:59.000Z')], decemberFirst)).toBe('foreign');
-    expect(classifyQuoteOnDay([foreign('2026-12-02T00:00:00.000Z')], decemberFirst)).toBe('none');
-  });
-});
-
-describe('hasImportedReference', () => {
-  it('tells whether a quote of the addon for that reference month exists', () => {
-    expect(hasImportedReference([], '2026-12')).toBe(false);
-    expect(hasImportedReference([foreign('2026-12-01T12:00:00.000Z')], '2026-12')).toBe(false);
-    expect(hasImportedReference([ours('2026-11-01T12:00:00.000Z', '2026-11')], '2026-12')).toBe(false);
+  it('is existing for any quote dated that day, whatever wrote it', () => {
+    // The host keeps no owner on a quote: the addon cannot tell its own from one typed by the user.
+    expect(classifyQuoteOnDay([onDay('2026-12-01T12:00:00.000Z')], decemberFirst)).toBe('existing');
     expect(
-      hasImportedReference([ours('2026-11-01T12:00:00.000Z', '2026-11'), ours('2026-12-01T12:00:00.000Z')], '2026-12'),
-    ).toBe(true);
+      classifyQuoteOnDay(
+        [onDay('2026-12-01T12:00:00.000Z'), hostQuote({ timestamp: '2026-12-01T08:00:00.000Z', notes: 'Manual valuation' })],
+        decemberFirst,
+      ),
+    ).toBe('existing');
+  });
+
+  it('is purchase for the quote the host dated on the purchase day, at the purchase price', () => {
+    expect(classifyQuoteOnDay([onDay('2026-12-15T12:00:00.000Z', 14000)], '2026-12-15', boughtOnDecember15)).toBe(
+      'purchase',
+    );
+  });
+
+  it('is existing when the quote on the purchase day is not at the purchase price', () => {
+    // A FIPE quote of this addon, or a current value typed on the purchase day.
+    expect(classifyQuoteOnDay([onDay('2026-12-15T12:00:00.000Z', 17199)], '2026-12-15', boughtOnDecember15)).toBe(
+      'existing',
+    );
+  });
+
+  it('is existing on any other day, even at the purchase price', () => {
+    expect(classifyQuoteOnDay([onDay('2026-12-14T12:00:00.000Z', 14000)], '2026-12-14', boughtOnDecember15)).toBe(
+      'existing',
+    );
+  });
+
+  it('is existing without a purchase price to compare with', () => {
+    const onThePurchaseDay = [onDay('2026-12-15T12:00:00.000Z', 14000)];
+    expect(classifyQuoteOnDay(onThePurchaseDay, '2026-12-15', { date: '2026-12-15', price: null })).toBe('existing');
+    expect(classifyQuoteOnDay(onThePurchaseDay, '2026-12-15')).toBe('existing');
+  });
+
+  it('compares the UTC calendar day of the timestamp', () => {
+    expect(classifyQuoteOnDay([onDay('2026-12-01T23:59:59.000Z')], decemberFirst)).toBe('existing');
+    expect(classifyQuoteOnDay([onDay('2026-12-02T00:00:00.000Z')], decemberFirst)).toBe('none');
   });
 });

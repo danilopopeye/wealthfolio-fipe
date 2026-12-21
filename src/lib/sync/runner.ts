@@ -1,13 +1,13 @@
 import type { AlternativeAssetHolding, Quote } from '@wealthfolio/addon-sdk';
 import { FipeApiError, type FipeApi } from '../fipe/api';
 import { describeValue } from '../guards';
-import { buildQuote, selectLatestReference, validatePriceResponse, type Reference } from '../fipe/rules';
+import { buildQuote, selectLatestReference, validatePriceResponse, type Purchase, type Reference } from '../fipe/rules';
 import { HostApiError, type HostPort } from '../wf/port';
 import {
   EMPTY_VEHICLE_STATE,
   RATE_LIMIT_DEFAULT_MS,
   evaluateGuard,
-  planHistory,
+  planMonth,
   planVehicle,
   reduceState,
   type GuardVerdict,
@@ -137,11 +137,14 @@ export function createSyncRunner(deps: SyncDeps): SyncRunner {
       return failedWith(error);
     }
 
-    const historyPlan = planHistory({ history, reference, purchaseDate: vehicle.purchaseDate });
-    if (historyPlan.action === 'imported') return { outcome: { assetId, status: 'imported' } };
-    if (historyPlan.action === 'block') return failed(historyPlan.code, '');
-    if (historyPlan.action === 'skip_month') {
-      return { outcome: { assetId, status: 'skipped', reason: historyPlan.reason, quoteDate: historyPlan.quoteDate } };
+    const purchase: Purchase = { date: vehicle.purchaseDate, price: vehicle.purchasePrice };
+    const monthPlan = planMonth({ history, reference, purchase });
+    if (monthPlan.action === 'imported' || monthPlan.action === 'before_purchase') {
+      return { outcome: { assetId, status: 'imported' } };
+    }
+    if (monthPlan.action === 'block') return failed(monthPlan.code, '');
+    if (monthPlan.action === 'skip_month') {
+      return { outcome: { assetId, status: 'skipped', reason: 'MANUAL_QUOTE_PRESERVED', quoteDate: monthPlan.quoteDate } };
     }
 
     let body: unknown;
@@ -155,7 +158,7 @@ export function createSyncRunner(deps: SyncDeps): SyncRunner {
     if (!validation.ok) return failed(validation.code, validation.message);
 
     if (signal?.aborted) return { outcome: { assetId, status: 'not_attempted' }, aborted: true };
-    const quote = buildQuote({ assetId, valuation: validation.value, quoteDate: historyPlan.quoteDate });
+    const quote = buildQuote({ assetId, valuation: validation.value, quoteDate: monthPlan.quoteDate });
     try {
       await host.updateQuote(assetId, quote);
     } catch (error) {

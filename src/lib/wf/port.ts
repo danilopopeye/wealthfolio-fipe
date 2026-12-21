@@ -52,7 +52,7 @@ const isInstant = (value: unknown): value is string =>
 const isDay = (value: unknown): value is string =>
   typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
 
-const SKIPPED_REASONS: readonly SkippedReason[] = ['MANUAL_QUOTE_PRESERVED', 'QUOTE_DATE_COLLISION'];
+const SKIPPED_REASONS: readonly SkippedReason[] = ['MANUAL_QUOTE_PRESERVED'];
 const VEHICLE_TYPES: readonly VehicleType[] = ['cars'];
 
 const parseJson = (raw: string | null, key: string, warn: Warn): unknown => {
