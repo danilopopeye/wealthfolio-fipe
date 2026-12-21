@@ -4,6 +4,19 @@ All notable changes to this addon are documented in this file. The format is bas
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-20
+
+### Changed
+
+- Quotes are recorded without a note, and a reference month counts as recorded whenever the asset already has a quote on that date: the addon writes over nothing it finds.
+- Each check also fills the two months before the current one, as far back as the purchase date and under the same date rules. The filling is best effort: a refusal gives up on the rest without failing the vehicle.
+- The sidebar entry shows a car icon.
+- The message of a month left to the purchase valuation no longer calls the quote yours, since the addon cannot tell.
+
+### Removed
+
+- The `QUOTE_DATE_COLLISION` skipped reason, which could only be told apart through the note.
+
 ## [0.2.2] - 2026-12-20
 
 ### Changed

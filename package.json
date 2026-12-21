@@ -1,6 +1,6 @@
 {
   "name": "wealthfolio-fipe-vehicles-addon",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Monthly FIPE table valuation of personal vehicles, recorded in the native Wealthfolio quote history",
   "type": "module",
   "main": "dist/addon.js",

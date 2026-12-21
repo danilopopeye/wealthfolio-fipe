@@ -1,7 +1,7 @@
 {
   "id": "fipe-vehicles",
   "name": "Veículos FIPE",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Avaliação mensal de veículos pela Tabela FIPE, registrada no histórico nativo de cotações do Wealthfolio",
   "author": "Danilo",
   "main": "dist/addon.js",
