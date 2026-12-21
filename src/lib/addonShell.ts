@@ -58,7 +58,8 @@ export function startAddon(
   const runner = createSyncRunner({ api, host, now: overrides.now ?? (() => new Date()) });
 
   ctx.router.add({ id: ADDON_ID, path: ROUTE, component: route.component });
-  const sidebarItem = ctx.sidebar.addItem({ id: ADDON_ID, label: 'Veículos FIPE', route: ROUTE, order: 100 });
+  // The sidebar is host chrome: the icon has to be one of the names the SDK ships, and `car` is among them.
+  const sidebarItem = ctx.sidebar.addItem({ id: ADDON_ID, label: 'Veículos FIPE', icon: 'car', route: ROUTE, order: 100 });
   ctx.onDisable(() => {
     controller.abort();
     sidebarItem.remove();

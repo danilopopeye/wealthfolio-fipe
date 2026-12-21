@@ -83,12 +83,12 @@ const until = async (condition: () => boolean): Promise<void> => {
 };
 
 describe('startAddon', () => {
-  it('registers the route and the sidebar entry', () => {
+  it('registers the route and the sidebar entry, with the car icon the host draws', () => {
     const f = fakeContext();
     startAddon(f.ctx, { component: Page }, injected(f));
 
     expect(f.routes).toEqual([{ id: ADDON_ID, path: ROUTE, component: Page }]);
-    expect(f.items).toEqual([{ id: ADDON_ID, label: 'Veículos FIPE', route: ROUTE, order: 100 }]);
+    expect(f.items).toEqual([{ id: ADDON_ID, label: 'Veículos FIPE', icon: 'car', route: ROUTE, order: 100 }]);
   });
 
   it('returns before any network call, and the startup sync runs afterwards', async () => {
