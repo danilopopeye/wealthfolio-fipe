@@ -82,7 +82,7 @@ const en: AddonTranslationBundle = {
   notes: {
     title: 'How valuations work',
     manual:
-      'FIPE quotes are recorded as manual valuations in the asset history, one per reference month, dated on the first day of the month or on the purchase date when it is later. The current value is the latest quote: a valuation of yours dated after the first day holds until the next FIPE quote. A valuation of yours dated exactly on a FIPE quote date is preserved and the month gets no FIPE quote; press Update to re-evaluate. No quote is ever dated before the purchase.',
+      'FIPE quotes are recorded as manual valuations in the asset history, one per reference month, dated on the first day of the month or on the purchase date when it is later. Each check also fills the two months before the current one, as far back as the purchase: the free FIPE API prices no further back. The current value is the latest quote: a valuation of yours dated after the first day holds until the next FIPE quote. Whatever already sits on the date of a FIPE quote is kept, and that month counts as recorded. No quote is ever dated before the purchase.',
   },
 };
 
@@ -162,7 +162,7 @@ const pt: AddonTranslationBundle = {
   notes: {
     title: 'Como as avaliações funcionam',
     manual:
-      'As cotações FIPE são gravadas como avaliações manuais no histórico do ativo, uma por mês de referência, datadas no dia 1º do mês ou na data de compra, quando ela for posterior. O valor vigente é a cotação mais recente: uma avaliação sua datada depois do dia 1º vale até a próxima cotação FIPE. Uma avaliação sua datada exatamente na data de uma cotação FIPE é preservada e o mês fica sem cotação FIPE; clique em Atualizar para reavaliar. Nenhuma cotação é datada antes da compra do veículo.',
+      'As cotações FIPE são gravadas como avaliações manuais no histórico do ativo, uma por mês de referência, datadas no dia 1º do mês ou na data de compra, quando ela for posterior. Cada verificação também preenche os dois meses anteriores ao atual, até a data de compra: a API gratuita da FIPE não informa meses mais antigos. O valor vigente é a cotação mais recente: uma avaliação sua datada depois do dia 1º vale até a próxima cotação FIPE. O que já estiver datado no dia de uma cotação FIPE é preservado, e esse mês conta como registrado. Nenhuma cotação é datada antes da compra do veículo.',
   },
 };
 

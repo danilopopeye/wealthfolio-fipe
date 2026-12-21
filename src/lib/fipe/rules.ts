@@ -106,6 +106,36 @@ const isLater = (a: YearMonth, b: YearMonth): boolean =>
 
 const isSameMonth = (a: YearMonth, b: YearMonth): boolean => a.year === b.year && a.month === b.month;
 
+/** How many months before the selected one the free FipeAPI plan still prices: the selected month and the two before it. */
+export const FREE_HISTORY_MONTHS = 2;
+
+/** The month a number of months before a reference. */
+export function monthsBefore(reference: YearMonth, count: number): YearMonth {
+  const index = reference.year * 12 + (reference.month - 1) - count;
+  return { year: Math.floor(index / 12), month: (index % 12) + 1 };
+}
+
+/**
+ * The references of the `FREE_HISTORY_MONTHS` months before the selected
+ * one, nearest first. Each is found by its calendar month, never by position
+ * in the list, which has gaps: a month missing from /references, or listed
+ * under more than one code, yields nothing for that month.
+ */
+export function selectEarlierReferences(entries: ReferenceEntry[], selected: Reference): Reference[] {
+  const references: Reference[] = [];
+  for (let back = 1; back <= FREE_HISTORY_MONTHS; back += 1) {
+    const yearMonth = monthsBefore(selected, back);
+    const codes = new Set(
+      entries.flatMap((entry) => {
+        const parsed = parsePtMonth(entry.month);
+        return parsed && isSameMonth(parsed, yearMonth) ? [entry.code] : [];
+      }),
+    );
+    if (codes.size === 1) references.push({ ...yearMonth, code: [...codes][0], key: referenceKey(yearMonth) });
+  }
+  return references;
+}
+
 /**
  * Parses a Brazilian currency amount such as "R$ 17.199,00" into a number of
  * reais, or returns null. Strict on purpose: "R$" is optional, thousands are

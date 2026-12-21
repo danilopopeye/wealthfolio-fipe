@@ -1,7 +1,14 @@
 import type { AlternativeAssetHolding, Quote } from '@wealthfolio/addon-sdk';
 import { FipeApiError, type FipeApi } from '../fipe/api';
 import { describeValue } from '../guards';
-import { buildQuote, selectLatestReference, validatePriceResponse, type Purchase, type Reference } from '../fipe/rules';
+import {
+  buildQuote,
+  selectEarlierReferences,
+  selectLatestReference,
+  validatePriceResponse,
+  type Purchase,
+  type Reference,
+} from '../fipe/rules';
 import { HostApiError, type HostPort } from '../wf/port';
 import {
   EMPTY_VEHICLE_STATE,
@@ -106,6 +113,7 @@ export function createSyncRunner(deps: SyncDeps): SyncRunner {
     config: VehicleConfig,
     asset: AlternativeAssetHolding | undefined,
     reference: Reference,
+    earlier: Reference[],
     trigger: SyncTrigger,
     signal?: AbortSignal,
   ): Promise<VehicleRun> => {
@@ -138,33 +146,63 @@ export function createSyncRunner(deps: SyncDeps): SyncRunner {
     }
 
     const purchase: Purchase = { date: vehicle.purchaseDate, price: vehicle.purchasePrice };
+
+    // The selected month comes first: it is the one the page reports.
     const monthPlan = planMonth({ history, reference, purchase });
+    let outcome: VehicleOutcome;
     if (monthPlan.action === 'imported' || monthPlan.action === 'before_purchase') {
-      return { outcome: { assetId, status: 'imported' } };
-    }
-    if (monthPlan.action === 'block') return failed(monthPlan.code, '');
-    if (monthPlan.action === 'skip_month') {
-      return { outcome: { assetId, status: 'skipped', reason: 'MANUAL_QUOTE_PRESERVED', quoteDate: monthPlan.quoteDate } };
+      outcome = { assetId, status: 'imported' };
+    } else if (monthPlan.action === 'skip_month') {
+      outcome = { assetId, status: 'skipped', reason: 'MANUAL_QUOTE_PRESERVED', quoteDate: monthPlan.quoteDate };
+    } else if (monthPlan.action === 'block') {
+      return failed(monthPlan.code, '');
+    } else {
+      let body: unknown;
+      try {
+        body = await api.getPrice(config.fipeCode, config.yearId, reference.code);
+      } catch (error) {
+        return { ...failedWith(error), rateLimitUntil: rateLimitUntilOf(error, now()) ?? undefined };
+      }
+
+      const validation = validatePriceResponse(body, { ...config, reference, fetchedAt: now().toISOString() });
+      if (!validation.ok) return failed(validation.code, validation.message);
+
+      if (signal?.aborted) return { outcome: { assetId, status: 'not_attempted' }, aborted: true };
+      try {
+        await host.updateQuote(assetId, buildQuote({ assetId, valuation: validation.value, quoteDate: monthPlan.quoteDate }));
+      } catch (error) {
+        return failedWith(error);
+      }
+      outcome = { assetId, status: 'written' };
     }
 
-    let body: unknown;
-    try {
-      body = await api.getPrice(config.fipeCode, config.yearId, reference.code);
-    } catch (error) {
-      return { ...failedWith(error), rateLimitUntil: rateLimitUntilOf(error, now()) ?? undefined };
-    }
+    // Then the two months before it, which the free plan still prices: a month missed
+    // while the app stayed closed is filled best effort. Nothing here fails the vehicle,
+    // and the loop gives up at the first refusal; only the rate limit ends the whole run,
+    // since every other request would hit it too.
+    for (const month of earlier) {
+      const plan = planMonth({ history, reference: month, purchase });
+      if (plan.action !== 'fetch_price') continue;
 
-    const validation = validatePriceResponse(body, { ...config, reference, fetchedAt: now().toISOString() });
-    if (!validation.ok) return failed(validation.code, validation.message);
+      let body: unknown;
+      try {
+        body = await api.getPrice(config.fipeCode, config.yearId, month.code);
+      } catch (error) {
+        const rateLimitUntil = rateLimitUntilOf(error, now());
+        return rateLimitUntil ? { outcome, rateLimitUntil } : { outcome };
+      }
 
-    if (signal?.aborted) return { outcome: { assetId, status: 'not_attempted' }, aborted: true };
-    const quote = buildQuote({ assetId, valuation: validation.value, quoteDate: monthPlan.quoteDate });
-    try {
-      await host.updateQuote(assetId, quote);
-    } catch (error) {
-      return failedWith(error);
+      const validation = validatePriceResponse(body, { ...config, reference: month, fetchedAt: now().toISOString() });
+      if (!validation.ok) return { outcome };
+      if (signal?.aborted) return { outcome, aborted: true };
+      try {
+        await host.updateQuote(assetId, buildQuote({ assetId, valuation: validation.value, quoteDate: plan.quoteDate }));
+      } catch (error) {
+        host.log.error(`FIPE sync: ${month.key} could not be recorded for ${assetId}: ${describeValue(error)}`);
+        return { outcome };
+      }
     }
-    return { outcome: { assetId, status: 'written' } };
+    return { outcome };
   };
 
   const execute = async (trigger: RunTrigger, signal?: AbortSignal): Promise<RunOutcome> => {
@@ -194,8 +232,10 @@ export function createSyncRunner(deps: SyncDeps): SyncRunner {
     if (configs.length === 0) return { status: 'skipped', reason: 'nothing_to_do' };
 
     let reference: Reference;
+    let earlier: Reference[] = [];
     try {
-      const selected = selectLatestReference(await api.getReferences());
+      const entries = await api.getReferences();
+      const selected = selectLatestReference(entries);
       if (!selected.ok) {
         return persist(
           state,
@@ -205,6 +245,7 @@ export function createSyncRunner(deps: SyncDeps): SyncRunner {
         );
       }
       reference = selected.value;
+      earlier = selectEarlierReferences(entries, reference);
     } catch (error) {
       return persist(
         state,
@@ -226,7 +267,7 @@ export function createSyncRunner(deps: SyncDeps): SyncRunner {
     let limitedUntil: string | null = null;
     for (const config of configs) {
       if (aborted()) return { status: 'aborted' };
-      const run = await syncVehicle(state, config, byId.get(config.assetId), reference, trigger.kind, signal);
+      const run = await syncVehicle(state, config, byId.get(config.assetId), reference, earlier, trigger.kind, signal);
       if (run.aborted) return { status: 'aborted' };
       outcomes.push(run.outcome);
       if (run.rateLimitUntil) {

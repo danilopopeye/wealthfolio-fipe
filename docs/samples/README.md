@@ -13,6 +13,7 @@ Cada arquivo é o corpo bruto da resposta. `Cache` é o `cf-cache-status` da Clo
 | `fipe/cars-004278-1-years-2005-1.json` | GET `https://fipe.parallelum.com.br/api/v2/cars/004278-1/years/2005-1` | 200 | EXPIRED | 499 | Detalhe com preço, referência vigente |
 | `fipe/cars-004278-1-years-2006-1.json` | GET `https://fipe.parallelum.com.br/api/v2/cars/004278-1/years/2006-1` | 200 | MISS | 498 | Detalhe com preço, referência vigente |
 | `fipe/cars-004278-1-years-2006-1-reference-339.json` | GET `https://fipe.parallelum.com.br/api/v2/cars/004278-1/years/2006-1?reference=339` | 200 | MISS | 497 | Mesmo yearId, referência anterior (novembro/2026) |
+| `fipe/cars-004278-1-years-2006-1-reference-338.json` | GET `https://fipe.parallelum.com.br/api/v2/cars/004278-1/years/2006-1?reference=338` | 200 | HIT | 492 | Referência de dois meses atrás (outubro/2026), o último mês da janela gratuita; capturado em 2026-12-20, com os cabeçalhos de uma segunda leitura em cache |
 | `fipe/cars-004278-1-years-2006-1-history.json` | GET `https://fipe.parallelum.com.br/api/v2/cars/004278-1/years/2006-1/history` | 200 | HIT | - | 12 entradas: veio de um cache HIT da CDN populado por outro plano; o plano gratuito devolve 3 |
 | `fipe/cars-004278-1-years-2005-1-history.json` | GET `https://fipe.parallelum.com.br/api/v2/cars/004278-1/years/2005-1/history` | 200 | HIT | 996 | 3 entradas, a profundidade documentada do plano gratuito |
 | `fipe/cars-005078-4-years.json` | GET `https://fipe.parallelum.com.br/api/v2/cars/005078-4/years` | 200 | HIT | 975 | Dois yearIds por ano-modelo (Gasolina -1 e Álcool -2) |
@@ -31,7 +32,7 @@ Cada arquivo é o corpo bruto da resposta. `Cache` é o `cf-cache-status` da Clo
 | `fipe/error-404-car-under-motorcycles.json` | GET `https://fipe.parallelum.com.br/api/v2/motorcycles/004278-1/years` | 404 | MISS | 494 | Código de carro no caminho de motos |
 | `fipe/error-400-invalid-reference.json` | GET `https://fipe.parallelum.com.br/api/v2/cars/004278-1/years/2006-1?reference=99999` | 400 | BYPASS | 493 |  |
 | `fipe/error-401-invalid-token.json` | GET `https://fipe.parallelum.com.br/api/v2/cars/004278-1/years/2006-1?reference=340&research=1` | 401 | BYPASS | - | Só acontece em cache miss; resposta cacheada ignora o cabeçalho Pedido: `X-Subscription-Token: invalid-token-for-research` |
-| `fipe/error-402-extended-history.json` | GET `https://fipe.parallelum.com.br/api/v2/cars/004278-1/years/2006-1/history?reference=336` | 402 | BYPASS | 487 | Status não documentado |
+| `fipe/error-402-extended-history.json` | GET `https://fipe.parallelum.com.br/api/v2/cars/004278-1/years/2006-1/history?reference=336` | 402 | BYPASS | 487 | Status não documentado. Em 2026-12-20 o mesmo corpo veio do endpoint de preço com `?reference=337`, `110` e `59`: sem token, três meses atrás já é só para assinantes |
 | `fipe/error-404-route-not-found.json` | GET `https://fipe.parallelum.com.br/api/v2/cars/004278-1` | 404 | MISS | 490 |  |
 | `fipe/cars-002182-2-years.json` | GET `https://fipe.parallelum.com.br/api/v2/cars/002182-2/years` | 200 | HIT | 931 | Toyota Corolla Altis Híbrido: sufixo 6 com rótulo Híbrido |
 | `fipe/cars-002182-2-years-2020-6.json` | GET `https://fipe.parallelum.com.br/api/v2/cars/002182-2/years/2020-6` | 200 | EXPIRED | 486 | Combustível Híbrido igual ao rótulo da opção em /years |

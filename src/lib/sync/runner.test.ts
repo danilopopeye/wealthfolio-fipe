@@ -42,7 +42,7 @@ const asset = (id: string, overrides: Partial<AlternativeAssetHolding> = {}): Al
   symbol: id.toUpperCase(),
   currency: 'BRL',
   marketValue: '15000',
-  purchaseDate: '2020-03-10',
+  purchaseDate: '2026-12-01',
   valuationDate: '2026-12-01',
   ...overrides,
 });
@@ -67,6 +67,11 @@ const quote = (timestamp: string, notes: string | null = null): Quote => ({
 const boughtInDecember = (id: string): AlternativeAssetHolding =>
   asset(id, { purchaseDate: '2026-12-15', purchasePrice: '1' });
 
+/** A vehicle bought years ago: every month of the free window is worth recording. */
+const boughtLongAgo = (id: string): AlternativeAssetHolding => asset(id, { purchaseDate: '2020-03-10' });
+
+const corsaPriceUrl = (code: string) => `${FIPE_API_BASE_URL}/cars/004278-1/years/2006-1?reference=${code}`;
+const priceSample = (file: string) => ({ status: 200, headers: {}, body: sample(file) });
 const references = () => ({ status: 200, headers: {}, body: sample('references.json') });
 const corsaPrice = () => ({ status: 200, headers: {}, body: sample('cars-004278-1-years-2006-1.json') });
 const suvPrice = () => ({ status: 200, headers: {}, body: sample('cars-002182-2-years-2020-6.json') });
@@ -513,5 +518,173 @@ describe('createSyncRunner', () => {
 
     expect(h.host.quoteUpdates.map(({ assetId }) => assetId)).toEqual(['asset-1', 'asset-2']);
     expect(h.request.urls).toHaveLength(4);
+  });
+
+  it('fills the two months before the selected one for a vehicle bought long ago', async () => {
+    const h = harness();
+    h.configure([corsa]);
+    h.host.assets = [boughtLongAgo('asset-1')];
+    h.request
+      .enqueue(references())
+      .enqueue(corsaPrice())
+      .enqueue(priceSample('cars-004278-1-years-2006-1-reference-339.json'))
+      .enqueue(priceSample('cars-004278-1-years-2006-1-reference-338.json'));
+
+    const outcome = await h.runner.run({ kind: 'startup' });
+
+    expect(h.request.urls).toEqual([REFERENCES_URL, CORSA_PRICE_URL, corsaPriceUrl('339'), corsaPriceUrl('338')]);
+    expect(h.host.quoteUpdates.map(({ quote }) => [quote.timestamp, quote.close])).toEqual([
+      ['2026-12-01T12:00:00.000Z', 17199],
+      ['2026-11-01T12:00:00.000Z', 17322],
+      ['2026-10-01T12:00:00.000Z', 17480],
+    ]);
+    expect(outcome).toMatchObject({
+      status: 'ran',
+      result: { ok: true, outcomes: [{ assetId: 'asset-1', status: 'written' }] },
+    });
+    expect(h.state().vehicles['asset-1']).toEqual({ lastSyncedAt: iso(NOW), lastError: null, skipped: null });
+  });
+
+  it('does not ask again for an earlier month that is already recorded', async () => {
+    const h = harness();
+    h.configure([corsa]);
+    h.host.assets = [boughtLongAgo('asset-1')];
+    h.host.history.set('asset-1', [quote('2026-11-01T12:00:00.000Z'), quote('2026-12-01T12:00:00.000Z')]);
+    h.request.enqueue(references()).enqueue(priceSample('cars-004278-1-years-2006-1-reference-338.json'));
+
+    await h.runner.run({ kind: 'startup' });
+
+    expect(h.request.urls).toEqual([REFERENCES_URL, corsaPriceUrl('338')]);
+    expect(h.host.quoteUpdates.map(({ quote }) => quote.timestamp)).toEqual(['2026-10-01T12:00:00.000Z']);
+    expect(h.state().vehicles['asset-1']).toEqual({ lastSyncedAt: iso(NOW), lastError: null, skipped: null });
+  });
+
+  it('stops at the purchase: an earlier month is dated on the purchase day, and none before it', async () => {
+    const h = harness();
+    h.configure([corsa]);
+    h.host.assets = [asset('asset-1', { purchaseDate: '2026-11-20' })];
+    h.request.enqueue(references()).enqueue(corsaPrice()).enqueue(priceSample('cars-004278-1-years-2006-1-reference-339.json'));
+
+    await h.runner.run({ kind: 'startup' });
+
+    expect(h.request.urls).toEqual([REFERENCES_URL, CORSA_PRICE_URL, corsaPriceUrl('339')]);
+    expect(h.host.quoteUpdates.map(({ quote }) => quote.timestamp)).toEqual([
+      '2026-12-01T12:00:00.000Z',
+      '2026-11-20T12:00:00.000Z',
+    ]);
+  });
+
+  it('leaves an earlier month to the purchase valuation, without recording a skipped month', async () => {
+    const h = harness();
+    h.configure([corsa]);
+    h.host.assets = [asset('asset-1', { purchaseDate: '2026-10-15', purchasePrice: '1' })];
+    h.host.history.set('asset-1', [quote('2026-10-15T12:00:00.000Z')]);
+    h.request.enqueue(references()).enqueue(corsaPrice()).enqueue(priceSample('cars-004278-1-years-2006-1-reference-339.json'));
+
+    await h.runner.run({ kind: 'startup' });
+
+    expect(h.request.urls).toEqual([REFERENCES_URL, CORSA_PRICE_URL, corsaPriceUrl('339')]);
+    expect(h.state().vehicles['asset-1']).toEqual({ lastSyncedAt: iso(NOW), lastError: null, skipped: null });
+  });
+
+  it('gives up on an earlier month the API refuses, without failing the vehicle', async () => {
+    const h = harness();
+    h.configure([corsa]);
+    h.host.assets = [boughtLongAgo('asset-1')];
+    h.request
+      .enqueue(references())
+      .enqueue(corsaPrice())
+      .enqueue({ status: 402, headers: {}, body: sample('error-402-extended-history.json') });
+
+    const outcome = await h.runner.run({ kind: 'startup' });
+
+    expect(h.request.urls).toEqual([REFERENCES_URL, CORSA_PRICE_URL, corsaPriceUrl('339')]);
+    expect(h.host.quoteUpdates).toHaveLength(1);
+    expect(outcome).toMatchObject({
+      status: 'ran',
+      result: { ok: true, outcomes: [{ assetId: 'asset-1', status: 'written' }] },
+    });
+    expect(h.state().vehicles['asset-1']).toEqual({ lastSyncedAt: iso(NOW), lastError: null, skipped: null });
+  });
+
+  it('stops spending the quota when the rate limit hits on an earlier month', async () => {
+    const h = harness();
+    h.configure([corsa, suv]);
+    h.host.assets = [boughtLongAgo('asset-1'), boughtLongAgo('asset-2')];
+    h.request
+      .enqueue(references())
+      .enqueue(corsaPrice())
+      .enqueue({ status: 429, headers: { 'x-ratelimit-reset': '3600' }, body: '' });
+
+    const outcome = await h.runner.run({ kind: 'startup' });
+
+    expect(h.request.urls).toEqual([REFERENCES_URL, CORSA_PRICE_URL, corsaPriceUrl('339')]);
+    expect(h.state()).toMatchObject({ rateLimitUntil: iso(NOW + HOUR) });
+    expect(h.state().vehicles['asset-2']).toEqual({ lastSyncedAt: null, lastError: null, skipped: null });
+    expect(outcome).toMatchObject({ status: 'ran', result: { rateLimitUntil: iso(NOW + HOUR) } });
+  });
+
+  it('gives up on an earlier month whose price is for another month, without failing the vehicle', async () => {
+    const h = harness();
+    h.configure([corsa]);
+    h.host.assets = [boughtLongAgo('asset-1')];
+    // November's URL answered with December's price: the cache lag of a month rollover.
+    h.request.enqueue(references()).enqueue(corsaPrice()).enqueue(corsaPrice());
+
+    await h.runner.run({ kind: 'startup' });
+
+    expect(h.request.urls).toEqual([REFERENCES_URL, CORSA_PRICE_URL, corsaPriceUrl('339')]);
+    expect(h.host.quoteUpdates).toHaveLength(1);
+    expect(h.state().vehicles['asset-1']).toEqual({ lastSyncedAt: iso(NOW), lastError: null, skipped: null });
+  });
+
+  it('keeps the vehicle clean when the host refuses an earlier month', async () => {
+    const h = harness();
+    h.configure([corsa]);
+    h.host.assets = [boughtLongAgo('asset-1')];
+    h.request.enqueue(references()).enqueue(corsaPrice());
+    // The host starts refusing writes while November's price is in flight: December made it, November does not.
+    h.request.enqueue(
+      () =>
+        new Promise((resolve) => {
+          h.host.fail('updateQuote', new Error('database is locked'));
+          resolve(priceSample('cars-004278-1-years-2006-1-reference-339.json'));
+        }),
+    );
+
+    const outcome = await h.runner.run({ kind: 'startup' });
+
+    expect(h.request.urls).toEqual([REFERENCES_URL, CORSA_PRICE_URL, corsaPriceUrl('339')]);
+    expect(h.host.quoteUpdates).toHaveLength(1);
+    expect(outcome).toMatchObject({
+      status: 'ran',
+      result: { ok: true, outcomes: [{ assetId: 'asset-1', status: 'written' }] },
+    });
+    expect(h.state().vehicles['asset-1']).toEqual({ lastSyncedAt: iso(NOW), lastError: null, skipped: null });
+  });
+
+  it('writes nothing more once the addon has been disabled while filling an earlier month', async () => {
+    const h = harness();
+    h.configure([corsa]);
+    h.host.assets = [boughtLongAgo('asset-1')];
+    const syncBefore = h.host.stored.get('sync');
+    h.request.enqueue(references()).enqueue(corsaPrice());
+    let release = (): void => {};
+    h.request.enqueue(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve(priceSample('cars-004278-1-years-2006-1-reference-339.json'));
+        }),
+    );
+    const controller = new AbortController();
+
+    const pending = h.runner.run({ kind: 'startup' }, controller.signal);
+    await until(() => h.request.calls.length === 3);
+    controller.abort();
+    release();
+
+    expect(await pending).toEqual({ status: 'aborted' });
+    expect(h.host.quoteUpdates.map(({ quote }) => quote.timestamp)).toEqual(['2026-12-01T12:00:00.000Z']);
+    expect(h.host.stored.get('sync')).toBe(syncBefore);
   });
 });

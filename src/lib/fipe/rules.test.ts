@@ -12,6 +12,7 @@ import {
   parseBrl,
   parsePtMonth,
   resolveYearOptions,
+  selectEarlierReferences,
   selectLatestReference,
   type Reference,
   type ReferenceEntry,
@@ -118,7 +119,7 @@ describe('parsePtMonth', () => {
 
   it('parses every month label of the captured FipeAPI samples', () => {
     const labels = readSampleMonthLabels();
-    expect(labels).toHaveLength(338);
+    expect(labels).toHaveLength(339);
     expect(labels.filter((label) => parsePtMonth(label) === null)).toEqual([]);
   });
 });
@@ -209,7 +210,7 @@ describe('parseBrl', () => {
 
   it('parses every price of the captured FipeAPI samples', () => {
     const prices = readSamplePrices();
-    expect(prices).toHaveLength(26);
+    expect(prices).toHaveLength(27);
     expect(prices.filter((price) => parseBrl(price) === null)).toEqual([]);
     expect(parseBrl('R$ 116.336,00')).toBe(116336);
   });
@@ -477,5 +478,39 @@ describe('classifyQuoteOnDay', () => {
   it('compares the UTC calendar day of the timestamp', () => {
     expect(classifyQuoteOnDay([onDay('2026-12-01T23:59:59.000Z')], decemberFirst)).toBe('existing');
     expect(classifyQuoteOnDay([onDay('2026-12-02T00:00:00.000Z')], decemberFirst)).toBe('none');
+  });
+});
+
+describe('selectEarlierReferences', () => {
+  const december: Reference = { code: '340', year: 2026, month: 12, key: '2026-12' };
+  const november: Reference = { code: '339', year: 2026, month: 11, key: '2026-11' };
+  const october: Reference = { code: '338', year: 2026, month: 10, key: '2026-10' };
+
+  it('picks the two calendar months before the selected one, nearest first, from the captured list', () => {
+    expect(selectEarlierReferences(REFERENCES, december)).toEqual([november, october]);
+  });
+
+  it('crosses a year boundary', () => {
+    const january: Reference = { code: '341', year: 2027, month: 1, key: '2027-01' };
+    expect(selectEarlierReferences(REFERENCES, january)).toEqual([december, november]);
+  });
+
+  it('goes by calendar month, never by position in the list or by code', () => {
+    // In the captured list 274 (September 2021) comes after 278 (October 2021), and the codes have gaps.
+    const october2021: Reference = { code: '278', year: 2021, month: 10, key: '2021-10' };
+    expect(selectEarlierReferences(REFERENCES, october2021).map((reference) => reference.key)).toEqual([
+      '2021-09',
+      '2021-08',
+    ]);
+  });
+
+  it('leaves out a month missing from the list', () => {
+    const withoutNovember = REFERENCES.filter((entry) => entry.month !== 'novembro/2026');
+    expect(selectEarlierReferences(withoutNovember, december)).toEqual([october]);
+  });
+
+  it('leaves out a month listed under two codes', () => {
+    const twice = [{ code: '9', month: 'novembro/2026' }, ...REFERENCES];
+    expect(selectEarlierReferences(twice, december)).toEqual([october]);
   });
 });

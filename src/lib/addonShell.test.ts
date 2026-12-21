@@ -61,7 +61,7 @@ function fakeContext() {
         symbol: 'CORSA',
         currency: 'BRL',
         marketValue: '15000',
-        purchaseDate: '2020-03-10',
+        purchaseDate: '2026-12-01', // bought on the first day of the selected month: no earlier month to fill
         valuationDate: '2026-12-01',
       },
     ];
