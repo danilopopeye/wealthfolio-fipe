@@ -3,14 +3,12 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'bun:test';
 import {
-  buildNotes,
   buildQuote,
   classifyQuoteOnDay,
   computeQuoteDates,
   fuelLabelOf,
   modelYearOf,
   normalizeFipeCode,
-  parseAddonNotes,
   parseBrl,
   parsePtMonth,
   resolveYearOptions,
@@ -384,30 +382,8 @@ describe('computeQuoteDates', () => {
   });
 });
 
-describe('buildNotes and parseAddonNotes', () => {
-  it('round-trip the provenance of a valuation', () => {
-    const notes = buildNotes(VALUATION);
-    expect(notes).toBe(
-      'wealthfolio-fipe ref=2026-12 fipe=004278-1 year=2006-1 · dezembro de 2026 · consultado em 2026-12-19T22:07:00Z',
-    );
-    expect(parseAddonNotes(notes)).toEqual({ ref: '2026-12', fipe: '004278-1', yearId: '2006-1' });
-  });
-
-  it('never claim a quote that is not ours', () => {
-    const foreign = [
-      null,
-      undefined,
-      '',
-      'Manual valuation',
-      'wealthfolio-fipe-ref=2026-12',
-      'x wealthfolio-fipe ref=2026-12 fipe=004278-1 year=2006-1',
-    ];
-    expect(foreign.map((notes) => parseAddonNotes(notes))).toEqual(foreign.map(() => null));
-  });
-});
-
 describe('buildQuote', () => {
-  it('builds the manual quote of a valuation, dated at noon UTC', () => {
+  it('builds the manual quote of a valuation, dated at noon UTC and carrying no note', () => {
     expect(buildQuote({ assetId: 'asset-1', valuation: VALUATION, quoteDate: '2026-12-01' })).toEqual({
       id: 'asset-1_2026-12-01_MANUAL',
       createdAt: '2026-12-19T22:07:00Z',
@@ -421,7 +397,7 @@ describe('buildQuote', () => {
       adjclose: 17199,
       volume: 0,
       currency: 'BRL',
-      notes: 'wealthfolio-fipe ref=2026-12 fipe=004278-1 year=2006-1 · dezembro de 2026 · consultado em 2026-12-19T22:07:00Z',
+      notes: null,
     });
   });
 

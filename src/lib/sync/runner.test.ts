@@ -124,7 +124,7 @@ describe('createSyncRunner', () => {
       currency: 'BRL',
       close: 17199,
     });
-    expect(written.notes).toContain('wealthfolio-fipe ref=2026-12 fipe=004278-1 year=2006-1');
+    expect(written.notes).toBeNull();
     expect(h.state()).toMatchObject({
       lastSuccessfulCheckAt: iso(NOW),
       lastAttemptAt: iso(NOW),
@@ -243,7 +243,6 @@ describe('createSyncRunner', () => {
     await h.runner.run({ kind: 'manual' });
 
     expect(h.host.quoteUpdates[0].quote.timestamp).toBe('2026-12-15T12:00:00.000Z');
-    expect(h.host.quoteUpdates[0].quote.notes).toContain('ref=2026-12');
   });
 
   it('blocks a vehicle without a purchase date until the user completes it', async () => {

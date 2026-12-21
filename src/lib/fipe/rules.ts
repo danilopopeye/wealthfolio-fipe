@@ -289,30 +289,11 @@ export function computeQuoteDates(
 /** Deterministic quote id: for MANUAL quotes the host regenerates the id and deletes whichever quote carries the one sent. */
 export const quoteIdOf = (assetId: string, quoteDate: string): string => `${assetId}_${quoteDate}_MANUAL`;
 
-/** The provenance of a valuation, written at the start of the quote notes. */
-export function buildNotes(valuation: VehicleValuation): string {
-  return `${ADDON_NOTES_MARKER} ref=${valuation.referenceKey} fipe=${valuation.fipeCode} year=${valuation.yearId} · ${valuation.referenceMonth} · consultado em ${valuation.fetchedAt}`;
-}
-
-const ADDON_NOTES_MARKER = 'wealthfolio-fipe';
-const ADDON_NOTES = /^wealthfolio-fipe ref=(\d{4}-\d{2}) fipe=(\d{6}-\d) year=(\d+-\d+)(?:\s|$)/;
-
-/** What the addon records about a quote in its notes. */
-export interface AddonNotes {
-  ref: string; // "2026-12"
-  fipe: string; // "004278-1"
-  yearId: string; // "2006-1"
-}
-
-/** The provenance of a quote written by this addon, or null for any other quote. */
-export function parseAddonNotes(notes: string | null | undefined): AddonNotes | null {
-  if (!notes) return null;
-  const match = ADDON_NOTES.exec(notes);
-  if (!match) return null;
-  return { ref: match[1], fipe: match[2], yearId: match[3] };
-}
-
-/** The quote the addon writes for one valuation: one MANUAL quote per reference month. */
+/**
+ * The quote the addon writes for one valuation: one MANUAL quote per reference
+ * month, carrying no note. Nothing marks it as ours: a later run takes the
+ * month as recorded by the quote sitting on that date (classifyQuoteOnDay).
+ */
 export function buildQuote(input: { assetId: string; valuation: VehicleValuation; quoteDate: string }): Quote {
   const { assetId, valuation, quoteDate } = input;
   const price = valuation.price;
@@ -329,7 +310,7 @@ export function buildQuote(input: { assetId: string; valuation: VehicleValuation
     adjclose: price,
     volume: 0,
     currency: 'BRL',
-    notes: buildNotes(valuation),
+    notes: null,
   };
 }
 
