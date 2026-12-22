@@ -4,7 +4,13 @@ All notable changes to this addon are documented in this file. The format is bas
 
 ## [Unreleased]
 
-## [0.3.0] - 2026-12-20
+## [0.3.1] - 2026-12-22
+
+### Fixed
+
+- The Portuguese texts send the user to Configurações → Extensões, the name the host gives that page.
+
+## [0.3.0] - 2026-12-21
 
 ### Changed
 
