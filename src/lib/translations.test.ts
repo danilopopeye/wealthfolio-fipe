@@ -52,4 +52,13 @@ describe('translations', () => {
       expect(translate(BUNDLED_LANGUAGE, `error.${code}`)).not.toBe(`error.${code}`);
     }
   });
+
+  it('names the settings section as the host does', () => {
+    // Wealthfolio 3.14.0 labels the page "Addons" in English and "Extensões" in Portuguese.
+    expect(translate('en', 'action.settings')).toBe('Open Settings → Addons');
+    expect(translate('pt', 'action.settings')).toBe('Abrir Configurações → Extensões');
+    expect(translate('pt', 'error.HOST_NOT_APPROVED', { host: 'fipe.parallelum.com.br' })).toContain(
+      'Aprove em Configurações → Extensões',
+    );
+  });
 });
