@@ -70,7 +70,7 @@ flowchart LR
 | `src/lib/sync/runner.ts` | Executor único do fluxo: aplica a guarda, chama o plano, processa cada veículo de forma independente, reduz o resultado no estado e honra o sinal de cancelamento | `fipe/api`, `wf/port`, `sync/plan` | unidade com falsos de rede e de host |
 | `src/pages/VehiclesPage.tsx` | Página: associação, estado por veículo, botão de atualizar e texto sobre avaliações manuais | `sync/runner`, `fipe/api`, `wf/port` | verificação de tipos e integração |
 
-Não há abstração de provedor para outras fontes, nem estado além do descrito na seção 3: tudo o que foi adiado fica fora do código da primeira versão. Os caminhos seguem a estrutura do template oficial (`src/addon.tsx` como entrada, `src/lib/` para regras, adaptadores e orquestração, `src/pages/` para a página), com `bun` como gerenciador de pacotes e `scripts/package.py` para gerar o zip, porque a máquina não tem o binário `zip`.
+Não há abstração de provedor para outras fontes, nem estado além do descrito na seção 3: tudo o que foi adiado fica fora do código da primeira versão. Os caminhos seguem a estrutura do template oficial (`src/addon.tsx` como entrada, `src/lib/` para regras, adaptadores e orquestração, `src/pages/` para a página), com `pnpm` como gerenciador de pacotes, como o próprio Wealthfolio (até a 0.3.0 era `bun`; ver seção 11), e `scripts/package.py` para gerar o zip, porque a máquina do desenvolvimento não tem o binário `zip`.
 
 ### 2.1 Restrições do shell
 
@@ -548,11 +548,12 @@ Alternativas adiadas, com o levantamento preservado na investigação:
 
 1. **Container descartável removido.** `wf-fipe-poc` e o volume `wf-fipe-poc-data-5` foram removidos em 2026-12-20, a pedido do usuário, depois das fases 5 e 6. Para recriar: `docker run -d --name wf-fipe-poc --env-file /home/danilo/code/wealthfolio-fipe/.wf-fipe-poc.env -p 127.0.0.1:8098:8088 -v wf-fipe-poc-data-5:/data ghcr.io/wealthfolio/wealthfolio:3.14.0` (o arquivo `.wf-fipe-poc.env` continua no diretório do projeto, fora do git); a instância nasce vazia, sem perfil, extensão ou veículos, e o comando depende de autorização do usuário.
 2. **Fases 1 a 7 concluídas (2026-12-20):** regras puras, adaptadores, executor e página implementados e validados na instância descartável; a 0.2.2 foi instalada pelo usuário na instância pessoal e, segundo ele, o valor atual do veículo foi atualizado pela extensão na primeira verificação. **[relatado pelo usuário]**
-3. **Versão 0.3.0 pendente de validação em instância real:** as mudanças da seção 10 têm 143 testes de unidade e `tsc --noEmit` verdes, mas o container descartável já não existe. O caminho é o usuário instalar o zip na instância pessoal e relatar; a alternativa é recriar a instância descartável (item 1) para validar antes.
+3. **Versão 0.3.0 pendente de validação em instância real:** as mudanças da seção 10 têm 143 testes de unidade e `tsc --noEmit` verdes, mas o container descartável já não existe. O caminho é o usuário instalar o zip na instância pessoal e relatar; a alternativa é recriar a instância descartável (item 1) para validar antes. **Concluído em 2026-12-22:** o usuário instalou a 0.3.0 na instância pessoal e relatou que funcionou. **[relatado pelo usuário]**
+4. **Publicação no GitHub:** o repositório `danilopopeye/wealthfolio-fipe` existe, mas o repositório local ainda não tem remoto. Adicionar o remoto, fazer o push do `main` e criar a primeira tag (`v0.3.1`, que leva a correção do rótulo) são comandos que dependem de autorização do usuário; o primeiro push dispara o CI e a tag dispara o release.
 
 As demais questões da revisão anterior estão fechadas na seção 7: identidade do addon, convenções, guarda móvel de 24 horas, espera de 30 minutos, 429 também para o botão manual e referência explícita.
 
-## 10. Revisão de 2026-12-20 (versão 0.3.0): sem nota, mês contado pela data e janela gratuita
+## 10. Revisão de 2026-12-21 (versão 0.3.0): sem nota, mês contado pela data e janela gratuita
 
 Depois de instalar a 0.2.2 na instância pessoal, o usuário pediu três ajustes. As decisões abaixo substituem o que dizem a seção 3.3 (proveniência), os passos 7.3 e 7.5 da seção 4.2, a seção 4.4, a linha de avaliação manual da tabela de 4.5, as linhas de proveniência, de classificação e de preservação das tabelas de 6.1 e 6.2 e as linhas correspondentes da seção 7; cada uma dessas passagens traz um aviso.
 
@@ -563,3 +564,16 @@ Depois de instalar a 0.2.2 na instância pessoal, o usuário pediu três ajustes
 **Ícone.** O item de sidebar usa `icon: 'car'`, um dos nomes fixos de ícones Phosphor duotone que o SDK aceita; a barra lateral é cromo do host e o addon não pode enviar o próprio ícone. Sem nome, o host desenhava um ícone neutro. **[código upstream]**
 
 Validação: 143 testes de unidade, `tsc --noEmit` e `vite build` verdes; os ramos novos do executor e da seleção da janela foram provados por mutação (seis mutantes, todos mortos). A 0.3.0 **não foi exercitada em instância real**: o container descartável foi removido antes desta revisão. Os commits são `39bf285` (mês contado pela data), `0f23bc0` (sem nota), `1f87fde` (meses anteriores) e `c183457` (ícone).
+
+## 11. Revisão de 2026-12-22: pnpm, CI, release e README
+
+Depois de a 0.3.0 rodar na instância pessoal do usuário (relato dele: "funcionou"), o repositório foi levado ao padrão do Wealthfolio e dos addons irmãos, `wealthfolio-cdb` e `wealthfolio-brazil-treasury-direct`. **[testado: o monorepo 3.14.0 declara `packageManager: pnpm@10.34.9` e o guia oficial de addons roda todos os comandos com `pnpm`; o `bun` era escolha deste repositório]**
+
+- **pnpm, Node 22 e vitest** (commit `a030a2f`): `packageManager` `pnpm@10.34.9`, a versão do monorepo do host; `.node-version` `22`; `vitest` no lugar de `bun:test`, com `import.meta.dirname` no lugar de `import.meta.dir`; `@types/bun` e `bun.lock` removidos. Os portões são os mesmos: `pnpm lint` (`tsc --noEmit`), `pnpm test` (144 testes) e `pnpm build`. O bundle continua com `scripts/package.py`, que precisa de Python 3 (o runner do GitHub tem). Localmente o pnpm só existe via corepack (`corepack pnpm …`), e por isso `pnpm bundle`, que chama `pnpm` dentro do script, só funciona com o pnpm no PATH.
+- **Sincronização de versão** (commit `91a74ec`): `scripts/sync-version.mjs` copia a versão do `manifest.json` para o `package.json` durante o bundle, como no `wealthfolio-cdb`; o workflow de release confere o manifest com a tag.
+- **CI** (`.github/workflows/ci.yml`, commit `b74a9ca`): cópia do irmão, com as ações fixadas por SHA, o pnpm do campo `packageManager`, o Node do `.node-version`, `pnpm install --frozen-lockfile`, lint, teste e build, mais o `pnpm bundle`, para uma quebra de empacotamento aparecer no pull request e não na tag.
+- **Release** (`.github/workflows/release.yml`, commit `0e04fe3`): uma tag `vX.Y.Z` roda os portões de tipos e de testes, confere a versão do manifest com a tag, empacota, assina a proveniência SLSA com `actions/attest-build-provenance` e publica a release do GitHub com a seção correspondente do CHANGELOG. O `awk` da extração e a expressão da versão foram conferidos contra os arquivos deste repositório.
+- **Licença** (commit `51c6672`): o arquivo `LICENSE` (MIT) que o `package.json` declarava desde o primeiro commit.
+- **Rótulo do host** (commit `09f6a7c`): os textos em português mandavam para "Configurações → Addons"; o host chama a página de "Extensões" em português e de "Addons" em inglês. Corrigido, com um teste que fixa os dois rótulos.
+- **README** (commit `cf553ac`): reescrito em inglês e em português (`README.pt-BR.md`), no formato do treasury-direct, para quem instala o addon; cada rótulo citado é um que apareceu no host em execução.
+- **Repositório**: `danilopopeye/wealthfolio-fipe`, criado pelo usuário em 2026-12-22. O repositório local não tinha remoto até aqui.
