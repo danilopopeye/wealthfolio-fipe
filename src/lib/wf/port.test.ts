@@ -1,5 +1,5 @@
 import type { AlternativeAssetHolding, Quote } from '@wealthfolio/addon-sdk';
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it } from 'vitest';
 import { EMPTY_SYNC_STATE, type SyncState, type VehicleConfig } from '../sync/plan';
 import { FakeHostApi } from '../testing/fakeHostApi';
 import { HostApiError, createHostPort } from './port';

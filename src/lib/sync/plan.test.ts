@@ -1,5 +1,5 @@
 import type { AlternativeAssetHolding, Quote } from '@wealthfolio/addon-sdk';
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it } from 'vitest';
 import type { Purchase, Reference } from '../fipe/rules';
 import {
   CHECK_INTERVAL_MS,

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it } from 'vitest';
 import { FakeRequest } from './fakeRequest';
 
 const outcome = (promise: Promise<unknown>) => promise.then(() => 'resolved', (error: unknown) => error);

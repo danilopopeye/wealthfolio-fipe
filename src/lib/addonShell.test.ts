@@ -1,14 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AddonRouteLocation, RouteConfig, SidebarItemConfig } from '@wealthfolio/addon-sdk';
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it } from 'vitest';
 import { FakeHostApi } from './testing/fakeHostApi';
 import { FakeRequest } from './testing/fakeRequest';
 import { createHostPort } from './wf/port';
 import { EMPTY_SYNC_STATE, type VehicleConfig } from './sync/plan';
 import { ADDON_ID, ROUTE, startAddon, type PageProps, type ShellContext } from './addonShell';
 
-const SAMPLES = join(import.meta.dir, '..', '..', 'docs', 'samples', 'fipe');
+const SAMPLES = join(import.meta.dirname, '..', '..', 'docs', 'samples', 'fipe');
 const sample = (name: string) => readFileSync(join(SAMPLES, name), 'utf8');
 
 const NOW = Date.parse('2026-12-20T15:00:00Z');

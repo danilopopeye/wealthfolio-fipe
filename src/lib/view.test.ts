@@ -1,5 +1,5 @@
 import type { AlternativeAssetHolding } from '@wealthfolio/addon-sdk';
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it } from 'vitest';
 import type { VehicleConfig } from './sync/plan';
 import { modelYearLabel, unassociatedAssets } from './view';
 

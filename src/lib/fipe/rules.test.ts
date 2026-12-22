@@ -1,7 +1,7 @@
 import type { Quote } from '@wealthfolio/addon-sdk';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it } from 'vitest';
 import {
   buildQuote,
   classifyQuoteOnDay,
@@ -21,7 +21,7 @@ import {
   type YearOption,
 } from './rules';
 
-const SAMPLES_DIR = join(import.meta.dir, '..', '..', '..', 'docs', 'samples', 'fipe');
+const SAMPLES_DIR = join(import.meta.dirname, '..', '..', '..', 'docs', 'samples', 'fipe');
 
 const isString = (value: unknown): value is string => typeof value === 'string';
 const isRecord = (value: unknown): value is Record<string, unknown> =>

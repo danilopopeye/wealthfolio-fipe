@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it } from 'vitest';
 import { BUNDLED_LANGUAGE, TRANSLATIONS, translate } from './translations';
 
 const keysOf = (bundle: Record<string, unknown>, prefix = ''): string[] =>

@@ -8,7 +8,7 @@
     "skipLibCheck": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
-    "types": ["node", "react", "react-dom", "bun"]
+    "types": ["node", "react", "react-dom"]
   },
   "include": ["src"]
 }

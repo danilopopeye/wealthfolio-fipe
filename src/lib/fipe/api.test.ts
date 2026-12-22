@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it } from 'vitest';
 import { FakeRequest } from '../testing/fakeRequest';
 import { FIPE_API_BASE_URL, FipeApiError, type FipeApi, createFipeApi } from './api';
 
-const SAMPLES = join(import.meta.dir, '..', '..', '..', 'docs', 'samples', 'fipe');
+const SAMPLES = join(import.meta.dirname, '..', '..', '..', 'docs', 'samples', 'fipe');
 const sample = (name: string) => readFileSync(join(SAMPLES, name), 'utf8');
 
 /** The error a failed call left behind; a call that succeeds fails the test instead. */

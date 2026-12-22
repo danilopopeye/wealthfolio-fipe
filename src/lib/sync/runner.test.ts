@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AlternativeAssetHolding, Quote } from '@wealthfolio/addon-sdk';
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it } from 'vitest';
 import { createFipeApi, FIPE_API_BASE_URL } from '../fipe/api';
 import { FakeHostApi } from '../testing/fakeHostApi';
 import { FakeRequest } from '../testing/fakeRequest';
@@ -9,7 +9,7 @@ import { createHostPort } from '../wf/port';
 import { EMPTY_SYNC_STATE, type SyncState, type VehicleConfig } from './plan';
 import { createSyncRunner } from './runner';
 
-const SAMPLES = join(import.meta.dir, '..', '..', '..', 'docs', 'samples', 'fipe');
+const SAMPLES = join(import.meta.dirname, '..', '..', '..', 'docs', 'samples', 'fipe');
 const sample = (name: string) => readFileSync(join(SAMPLES, name), 'utf8');
 
 const NOW = Date.parse('2026-12-20T15:00:00Z');
