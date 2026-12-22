@@ -29,8 +29,9 @@
     "dev": "vite build --watch",
     "dev:server": "wealthfolio-addon dev",
     "clean": "rm -rf dist",
+    "sync:version": "node scripts/sync-version.mjs",
     "package": "python3 scripts/package.py",
-    "bundle": "pnpm clean && pnpm build && pnpm package",
+    "bundle": "pnpm sync:version && pnpm clean && pnpm build && pnpm package",
     "lint": "tsc --noEmit",
     "type-check": "tsc --noEmit",
     "test": "vitest run"
