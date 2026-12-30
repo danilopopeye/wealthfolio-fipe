@@ -4,6 +4,12 @@ All notable changes to this addon are documented in this file. The format is bas
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-30
+
+### Fixed
+
+- The association form accepts `32000`, the zero km model year the help text and the READMEs tell the user to type; it rejected it as not a number.
+
 ## [0.3.1] - 2026-12-22
 
 ### Fixed

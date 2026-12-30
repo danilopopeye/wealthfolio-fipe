@@ -1,9 +1,6 @@
 import type { AlternativeAssetHolding } from '@wealthfolio/addon-sdk';
-import { modelYearOf } from './fipe/rules';
+import { ZERO_KM_YEAR, modelYearOf } from './fipe/rules';
 import { isVehicleAsset, type VehicleConfig } from './sync/plan';
-
-/** The model year the FIPE table uses for a vehicle that has never been registered. */
-export const ZERO_KM_YEAR = 32000;
 
 /** The vehicle assets in BRL that have no association yet, in the order the host lists them. */
 export const unassociatedAssets = (
