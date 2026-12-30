@@ -176,7 +176,25 @@ export function fuelLabelOf(name: string): string {
   return name.replace(/^\d+\s+/, '').trim();
 }
 
-/** The model year of a /years code; 32000 is the zero km entry. */
+/** The model year the FIPE table gives a vehicle that has never been registered. */
+export const ZERO_KM_YEAR = 32000;
+
+const FIRST_MODEL_YEAR = 1900;
+const LAST_MODEL_YEAR = 2100;
+
+/**
+ * The model year the user typed: a model year, or the zero km entry. Null for
+ * anything else, so the sentinel reaches the lookup exactly as a year does.
+ */
+export function parseModelYear(input: string): number | null {
+  const text = input.trim();
+  if (!/^\d+$/.test(text)) return null;
+  const year = Number(text);
+  if (year === ZERO_KM_YEAR) return year;
+  return year >= FIRST_MODEL_YEAR && year <= LAST_MODEL_YEAR ? year : null;
+}
+
+/** The model year of a /years code; ZERO_KM_YEAR is the zero km entry. */
 export function modelYearOf(yearId: string): number {
   return Number(yearId.split('-')[0]);
 }

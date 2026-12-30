@@ -10,6 +10,7 @@ import {
   modelYearOf,
   normalizeFipeCode,
   parseBrl,
+  parseModelYear,
   parsePtMonth,
   resolveYearOptions,
   selectEarlierReferences,
@@ -271,6 +272,29 @@ describe('modelYearOf', () => {
   it('reads the model year from a yearId, where 32000 is the zero km entry', () => {
     expect(modelYearOf('2006-1')).toBe(2006);
     expect(modelYearOf('32000-5')).toBe(32000);
+  });
+});
+
+describe('parseModelYear', () => {
+  it('accepts a model year, with the whitespace the user may leave around it', () => {
+    expect(parseModelYear('2014')).toBe(2014);
+    expect(parseModelYear(' 2027 ')).toBe(2027);
+    expect(parseModelYear('1900')).toBe(1900);
+    expect(parseModelYear('2100')).toBe(2100);
+  });
+
+  it('accepts the zero km entry the help text tells the user to type', () => {
+    expect(parseModelYear('32000')).toBe(32000);
+  });
+
+  it('rejects anything that is not a model year or the zero km entry', () => {
+    expect(parseModelYear('')).toBeNull();
+    expect(parseModelYear('abc')).toBeNull();
+    expect(parseModelYear('2014.5')).toBeNull();
+    expect(parseModelYear('1899')).toBeNull();
+    expect(parseModelYear('2101')).toBeNull();
+    expect(parseModelYear('32001')).toBeNull();
+    expect(parseModelYear('004278-1')).toBeNull();
   });
 });
 

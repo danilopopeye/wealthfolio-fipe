@@ -23,7 +23,7 @@ import {
 } from '@wealthfolio/ui';
 import type { AddonHandles } from '../lib/addonShell';
 import { FIPE_HOST, FipeApiError } from '../lib/fipe/api';
-import { normalizeFipeCode, resolveYearOptions, type YearResolution } from '../lib/fipe/rules';
+import { normalizeFipeCode, parseModelYear, resolveYearOptions, type YearResolution } from '../lib/fipe/rules';
 import { formatDay, formatInstant, formatMonth } from '../lib/format';
 import { describeValue } from '../lib/guards';
 import { isBlocking, type SyncErrorCode, type SyncState, type VehicleConfig } from '../lib/sync/plan';
@@ -34,8 +34,6 @@ import { modelYearLabel, unassociatedAssets } from '../lib/view';
 /** What looking up the model year produced: the FIPE options, or why it failed. */
 type Lookup = YearResolution | { kind: 'failed'; code: SyncErrorCode; message: string } | null;
 
-const FIRST_MODEL_YEAR = 1900;
-const LAST_MODEL_YEAR = 2100;
 const SETTINGS_ADDONS_ROUTE = '/settings/addons';
 
 /**
@@ -123,12 +121,12 @@ export function VehiclesPage({ handles }: { handles: AddonHandles }) {
 
   const findYear = async (): Promise<void> => {
     const code = normalizeFipeCode(fipeCode);
-    const year = Number(modelYear);
+    const year = parseModelYear(modelYear);
     if (!code) {
       setFormError(t('associate.invalidCode'));
       return;
     }
-    if (!Number.isInteger(year) || year < FIRST_MODEL_YEAR || year > LAST_MODEL_YEAR) {
+    if (year === null) {
       setFormError(t('associate.invalidYear'));
       return;
     }
